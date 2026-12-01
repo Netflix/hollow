@@ -139,12 +139,6 @@ class HollowObjectTypeReadStateShard implements HollowTypeReadStateShard {
 
     public boolean isStringFieldEqual(long startByte, long endByte, int numBitsForField, int fieldIndex,
                                       String testValue, boolean immutable) {
-        return isStringFieldEqual(startByte, endByte, numBitsForField, fieldIndex,
-                testValue, immutable, immutable);
-    }
-
-    public boolean isStringFieldEqual(long startByte, long endByte, int numBitsForField, int fieldIndex,
-                                      String testValue, boolean immutable, boolean useSegmentAscii) {
         if((endByte & (1L << numBitsForField - 1)) != 0)
             return testValue == null;
         if(testValue == null)
@@ -157,9 +151,7 @@ class HollowObjectTypeReadStateShard implements HollowTypeReadStateShard {
             return testValue.isEmpty();
         ByteData data = dataElements.varLengthData[fieldIndex];
 
-        // Equal byte/character counts can match only ASCII. Read each immutable
-        // on-heap segment once, independently of the experimental String decoder.
-        if(immutable || (useSegmentAscii && length == testValue.length()))
+        if(immutable)
             return ((SegmentedByteArray)data).isVIntStringEqual(startByte, length, testValue);
         return testStringEquality(data, startByte, length, testValue);
     }
@@ -209,15 +201,6 @@ class HollowObjectTypeReadStateShard implements HollowTypeReadStateShard {
     }
 
     private boolean testStringEquality(ByteData data, long position, int length, String testValue) {
-        // If equal, one encoded byte per UTF-16 code unit implies ASCII.
-        // Keep bytes signed so a continuation byte cannot equal a char.
-        if(length == testValue.length()) {
-            for(int i = 0; i < length; i++) {
-                if(data.get(position + i) != testValue.charAt(i))
-                    return false;
-            }
-            return true;
-        }
         if(length < testValue.length()) // can't check exact length here; the length argument is in bytes, which is equal to or greater than the number of characters.
             return false;
 

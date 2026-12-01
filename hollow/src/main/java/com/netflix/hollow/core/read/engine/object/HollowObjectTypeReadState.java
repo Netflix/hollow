@@ -420,8 +420,7 @@ public class HollowObjectTypeReadState extends HollowTypeReadState implements Ho
             } while(readWasUnsafe(shardsHolder, ordinal, shard));
 
             result = shard.isStringFieldEqual(startByte, endByte, numBitsForField, fieldIndex,
-                    testValue, useDirectSegmentStringReads && shardsAreImmutable && memoryMode == MemoryMode.ON_HEAP,
-                    shardsAreImmutable && memoryMode == MemoryMode.ON_HEAP);
+                    testValue, useDirectSegmentStringReads && shardsAreImmutable && memoryMode == MemoryMode.ON_HEAP);
         } while(readWasUnsafe(shardsHolder, ordinal, shard));
 
         return result;
