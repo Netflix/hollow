@@ -54,8 +54,6 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
 
     private final String typeName;
     private final Class<?> clazz;
-    private final boolean isBoxedWrapper;
-    private final boolean isEnum;
     private final HollowObjectSchema schema;
     private final HollowObjectTypeWriteState writeState;
 
@@ -69,8 +67,6 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
     public HollowObjectTypeMapper(HollowObjectMapper parentMapper, Class<?> clazz, String declaredTypeName, Set<Type> visited) {
         this.parentMapper = parentMapper;
         this.clazz = clazz;
-        this.isBoxedWrapper = BOXED_WRAPPERS.contains(clazz);
-        this.isEnum = clazz.isEnum();
         this.typeName = declaredTypeName != null ? declaredTypeName : getDefaultTypeName(clazz);
         this.mappedFields = new ArrayList<MappedField>();
 
@@ -221,7 +217,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
 
             HollowObjectSchema objectSchema = (HollowObjectSchema) record.getSchema();
             Object obj = null;
-            if (isBoxedWrapper) {
+            if (BOXED_WRAPPERS.contains(clazz)) {
                 // if `clazz` is a BoxedWrapper then by definition its OBJECT schema will have a single primitive
                 // field so find it in the HollowObject and ignore all other fields.
                 for (int i = 0; i < objectSchema.numFields(); i++) {
@@ -230,7 +226,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                         obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(dataAccess, ordinal, i);
                     }
                 }
-            } else if (isEnum) {
+            } else if (clazz.isEnum()) {
                 // if `clazz` is an enum, then we should expect to find a field called `_name` in the record.
                 // There may be other fields if the producer enum contained custom properties, we ignore them
                 // here assuming the enum constructor will set them if needed.
@@ -264,7 +260,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
             HollowObjectSchema flatRecordSchema = objectNode.getSchema();
 
             Object obj = null;
-            if (isBoxedWrapper) {
+            if (BOXED_WRAPPERS.contains(clazz)) {
                 // if `clazz` is a BoxedWrapper then by definition its OBJECT schema will have a single primitive
                 // field so find it in the FlatRecord and ignore all other fields.
                 for (int i = 0; i < flatRecordSchema.numFields(); i++) {
@@ -273,7 +269,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                         obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(objectNode);
                     }
                 }
-            } else if (isEnum) {
+            } else if (clazz.isEnum()) {
                 // if `clazz` is an enum, then we should expect to find a field called `_name` in the record.
                 // There may be other fields if the producer enum contained custom properties, we ignore them
                 // here assuming the enum constructor will set them if needed.
@@ -638,9 +634,8 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
         public void copy(Object pojo, HollowObjectTypeDataAccess rec, int ordinal, int fieldIndex) {
             switch (fieldType) {
                 case BOOLEAN:
-                    Boolean booleanValue = rec.readBoolean(ordinal, fieldIndex);
-                    if (booleanValue != null) {
-                        unsafe.putBoolean(pojo, fieldOffset, booleanValue);
+                    if (!rec.isNull(ordinal, fieldIndex)) {
+                        unsafe.putBoolean(pojo, fieldOffset, Boolean.TRUE.equals(rec.readBoolean(ordinal, fieldIndex)));
                     }
                     break;
                 case INT:
@@ -690,9 +685,8 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     unsafe.putObject(pojo, fieldOffset, rec.readBytes(ordinal, fieldIndex));
                     break;
                 case INLINED_BOOLEAN:
-                    Boolean inlinedBooleanValue = rec.readBoolean(ordinal, fieldIndex);
-                    if (inlinedBooleanValue != null) {
-                        unsafe.putObject(pojo, fieldOffset, inlinedBooleanValue);
+                    if (!rec.isNull(ordinal, fieldIndex)) {
+                        unsafe.putObject(pojo, fieldOffset, Boolean.valueOf(Boolean.TRUE.equals(rec.readBoolean(ordinal, fieldIndex))));
                     }
                     break;
                 case INLINED_INT:
@@ -770,22 +764,19 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
 
         private HollowRecord readReferencedRecord(HollowObjectTypeDataAccess rec, int ordinal, int fieldIndex) {
             String referencedType = rec.getSchema().getReferencedType(fieldIndex);
-            if(referencedType == null) {
-                // not a reference in this data: defer to the lookup by name, which consults the missing data handler
+            if(referencedType == null) // not a reference in this data: defer to the lookup by name
                 return new GenericHollowObject(rec, ordinal).getReferencedGenericRecord(fieldName);
-            }
-
             int referencedOrdinal = rec.readOrdinal(ordinal, fieldIndex);
-            if(referencedOrdinal == -1)
-                return null;
-
-            return GenericHollowRecordHelper.instantiate(rec.getDataAccess(), referencedType, referencedOrdinal);
+            return referencedOrdinal == -1 ? null : GenericHollowRecordHelper.instantiate(rec.getDataAccess(), referencedType, referencedOrdinal);
         }
 
         private Object parseBoxedWrapper(HollowObjectTypeDataAccess record, int ordinal, int fieldIndex) {
             switch (fieldType) {
                 case BOOLEAN:
-                    return record.readBoolean(ordinal, fieldIndex);
+                    if (record.isNull(ordinal, fieldIndex)) {
+                        return null;
+                    }
+                    return Boolean.TRUE.equals(record.readBoolean(ordinal, fieldIndex));
                 case INT:
                     int intValue = record.readInt(ordinal, fieldIndex);
                     if (intValue == Integer.MIN_VALUE) {
