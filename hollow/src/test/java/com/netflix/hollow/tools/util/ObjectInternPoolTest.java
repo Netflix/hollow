@@ -187,4 +187,30 @@ public class ObjectInternPoolTest {
         assertEquals(bool3Ordinal, bool4Ordinal);
         assertEquals(retrievedBool2, false);
     }
+
+    @Test
+    public void testBytes() {
+        byte[] small1 = {1, 2, 3};
+        byte[] small2 = {1, 2, 3};
+        byte[] other = {1, 2, 4};
+        byte[] empty = {};
+        byte[] large = new byte[300];
+        for (int i = 0; i < large.length; i++) {
+            large[i] = (byte) i;
+        }
+
+        int small1Ordinal = internPool.writeAndGetOrdinal(small1);
+        int small2Ordinal = internPool.writeAndGetOrdinal(small2);
+        int otherOrdinal = internPool.writeAndGetOrdinal(other);
+        int emptyOrdinal = internPool.writeAndGetOrdinal(empty);
+        int largeOrdinal = internPool.writeAndGetOrdinal(large.clone());
+        internPool.prepareForRead();
+
+        assertEquals(small1Ordinal, small2Ordinal);
+        org.junit.Assert.assertNotEquals(small1Ordinal, otherOrdinal);
+        org.junit.Assert.assertArrayEquals(small1, (byte[]) internPool.getObject(small1Ordinal, FieldType.BYTES));
+        org.junit.Assert.assertArrayEquals(other, (byte[]) internPool.getObject(otherOrdinal, FieldType.BYTES));
+        org.junit.Assert.assertArrayEquals(empty, (byte[]) internPool.getObject(emptyOrdinal, FieldType.BYTES));
+        org.junit.Assert.assertArrayEquals(large, (byte[]) internPool.getObject(largeOrdinal, FieldType.BYTES));
+    }
 }
