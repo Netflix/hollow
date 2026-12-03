@@ -49,7 +49,6 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
     
     private static final Set<Class<?>> BOXED_WRAPPERS = new HashSet<>(Arrays.asList(Boolean.class, Integer.class, Short.class, Byte.class, Character.class, Long.class, Float.class, Double.class, String.class, byte[].class, Date.class));
     private static final Unsafe unsafe = HollowUnsafeHandle.getUnsafe();
-    private static final int MAX_READ_PLANS = 8;
 
     private final HollowObjectMapper parentMapper;
 
@@ -66,12 +65,6 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
     private final List<MappedField> mappedFields;
     
     private volatile int primaryKeyFieldPathIdx[][];
-
-    /**
-     * Read plans, most recently added first. More than one is kept because a mapper can read the same type from
-     * more than one read state at a time: around a double snapshot, or when it is shared between consumers.
-     */
-    private volatile ReadPlan[] readPlans = {};
 
     public HollowObjectTypeMapper(HollowObjectMapper parentMapper, Class<?> clazz, String declaredTypeName, Set<Type> visited) {
         this.parentMapper = parentMapper;
@@ -226,22 +219,34 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
             HollowObjectTypeDataAccess dataAccess = hollowObject.getTypeDataAccess();
             int ordinal = hollowObject.getOrdinal();
 
-            MappedField[] fields = readPlan(hollowObject.getSchema());
+            HollowObjectSchema objectSchema = (HollowObjectSchema) record.getSchema();
             Object obj = null;
-            if (isBoxedWrapper || isEnum) {
+            if (isBoxedWrapper) {
                 // if `clazz` is a BoxedWrapper then by definition its OBJECT schema will have a single primitive
                 // field so find it in the HollowObject and ignore all other fields.
-                // if `clazz` is an enum, then the read plan maps only the field called `_name`.
-                for (int i = 0; i < fields.length; i++) {
-                    if (fields[i] != null) {
-                        obj = fields[i].parseBoxedWrapper(dataAccess, ordinal, i);
+                for (int i = 0; i < objectSchema.numFields(); i++) {
+                    int posInPojoSchema = schema.getPosition(objectSchema.getFieldName(i));
+                    if (posInPojoSchema != -1) {
+                        obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(dataAccess, ordinal, i);
+                    }
+                }
+            } else if (isEnum) {
+                // if `clazz` is an enum, then we should expect to find a field called `_name` in the record.
+                // There may be other fields if the producer enum contained custom properties, we ignore them
+                // here assuming the enum constructor will set them if needed.
+                for (int i = 0; i < objectSchema.numFields(); i++) {
+                    String fieldName = objectSchema.getFieldName(i);
+                    int posInPojoSchema = schema.getPosition(fieldName);
+                    if (fieldName.equals(MappedFieldType.ENUM_NAME.getSpecialFieldName()) && posInPojoSchema != -1) {
+                        obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(dataAccess, ordinal, i);
                     }
                 }
             } else {
                 obj = unsafe.allocateInstance(clazz);
-                for (int i = 0; i < fields.length; i++) {
-                    if (fields[i] != null) {
-                        fields[i].copy(obj, dataAccess, ordinal, i);
+                for (int i = 0; i < objectSchema.numFields(); i++) {
+                    int posInPojoSchema = schema.getPosition(objectSchema.getFieldName(i));
+                    if (posInPojoSchema != -1) {
+                        mappedFields.get(posInPojoSchema).copy(obj, dataAccess, ordinal, i);
                     }
                 }
             }
@@ -249,67 +254,6 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
             return obj;
         } catch (Exception e) {
             throw new RuntimeException(e);
-        }
-    }
-
-    /**
-     * Resolves, for each field position in a record's schema, the mapped field it populates (null if none), so
-     * that records are read by position rather than by field name.
-     */
-    private MappedField[] readPlan(HollowObjectSchema objectSchema) {
-        ReadPlan[] plans = this.readPlans;
-        for (ReadPlan plan : plans) {
-            if (plan.isFor(objectSchema)) {
-                return plan.fields;
-            }
-        }
-
-        String[] fieldNames = new String[objectSchema.numFields()];
-        MappedField[] fields = new MappedField[fieldNames.length];
-        for (int i = 0; i < fieldNames.length; i++) {
-            fieldNames[i] = objectSchema.getFieldName(i);
-            int posInPojoSchema = schema.getPosition(fieldNames[i]);
-            // if `clazz` is an enum, then we should expect to find a field called `_name` in the record.
-            // There may be other fields if the producer enum contained custom properties, we ignore them
-            // here assuming the enum constructor will set them if needed.
-            if (posInPojoSchema != -1 && (!isEnum || fieldNames[i].equals(MappedFieldType.ENUM_NAME.getSpecialFieldName()))) {
-                fields[i] = mappedFields.get(posInPojoSchema);
-            }
-        }
-
-        // copy on write, dropping the oldest plan beyond the limit. A plan lost to a concurrent update is
-        // rebuilt on the next read.
-        ReadPlan[] updatedPlans = new ReadPlan[Math.min(plans.length + 1, MAX_READ_PLANS)];
-        updatedPlans[0] = new ReadPlan(fieldNames, fields);
-        System.arraycopy(plans, 0, updatedPlans, 1, updatedPlans.length - 1);
-        this.readPlans = updatedPlans;
-        return fields;
-    }
-
-    /**
-     * A plan holds for any schema with the same field names in the same order. It keeps those names rather than
-     * the schema it was built for, since a schema references the read state it was loaded with.
-     */
-    private static final class ReadPlan {
-        private final String[] fieldNames;
-        private final MappedField[] fields;
-
-        private ReadPlan(String[] fieldNames, MappedField[] fields) {
-            this.fieldNames = fieldNames;
-            this.fields = fields;
-        }
-
-        private boolean isFor(HollowObjectSchema objectSchema) {
-            if (objectSchema.numFields() != fieldNames.length) {
-                return false;
-            }
-            for (int i = 0; i < fieldNames.length; i++) {
-                // by identity, to keep this cheap: a schema with equal names in other instances gets its own plan
-                if (objectSchema.getFieldName(i) != fieldNames[i]) {
-                    return false;
-                }
-            }
-            return true;
         }
     }
 
@@ -694,8 +638,9 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
         public void copy(Object pojo, HollowObjectTypeDataAccess rec, int ordinal, int fieldIndex) {
             switch (fieldType) {
                 case BOOLEAN:
-                    if (!rec.isNull(ordinal, fieldIndex)) {
-                        unsafe.putBoolean(pojo, fieldOffset, Boolean.TRUE.equals(rec.readBoolean(ordinal, fieldIndex)));
+                    Boolean booleanValue = rec.readBoolean(ordinal, fieldIndex);
+                    if (booleanValue != null) {
+                        unsafe.putBoolean(pojo, fieldOffset, booleanValue);
                     }
                     break;
                 case INT:
@@ -745,8 +690,9 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     unsafe.putObject(pojo, fieldOffset, rec.readBytes(ordinal, fieldIndex));
                     break;
                 case INLINED_BOOLEAN:
-                    if (!rec.isNull(ordinal, fieldIndex)) {
-                        unsafe.putObject(pojo, fieldOffset, Boolean.valueOf(Boolean.TRUE.equals(rec.readBoolean(ordinal, fieldIndex))));
+                    Boolean inlinedBooleanValue = rec.readBoolean(ordinal, fieldIndex);
+                    if (inlinedBooleanValue != null) {
+                        unsafe.putObject(pojo, fieldOffset, inlinedBooleanValue);
                     }
                     break;
                 case INLINED_INT:
@@ -839,10 +785,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
         private Object parseBoxedWrapper(HollowObjectTypeDataAccess record, int ordinal, int fieldIndex) {
             switch (fieldType) {
                 case BOOLEAN:
-                    if (record.isNull(ordinal, fieldIndex)) {
-                        return null;
-                    }
-                    return Boolean.TRUE.equals(record.readBoolean(ordinal, fieldIndex));
+                    return record.readBoolean(ordinal, fieldIndex);
                 case INT:
                     int intValue = record.readInt(ordinal, fieldIndex);
                     if (intValue == Integer.MIN_VALUE) {

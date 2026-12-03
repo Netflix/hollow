@@ -352,17 +352,6 @@ public class HollowObjectMapperHollowRecordParserTest {
   }
 
   @Test
-  public void testOneMapperReadsFromMoreStateEnginesThanItKeepsReadPlansFor() {
-    HollowReadStateEngine[] stateEngines = createReorderedStateEngines(20);
-    HollowObjectMapper readerMapper = new HollowObjectMapper(new HollowWriteStateEngine());
-    readerMapper.initializeTypeState(ReorderedV2.class);
-
-    for (int round = 0; round < 3; round++) {
-      assertReadsFromEach(readerMapper, stateEngines);
-    }
-  }
-
-  @Test
   public void testOneMapperReadsFromStateEnginesConcurrently() throws Exception {
     HollowReadStateEngine[] stateEngines = createReorderedStateEngines(4);
     HollowObjectMapper readerMapper = new HollowObjectMapper(new HollowWriteStateEngine());
