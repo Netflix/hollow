@@ -55,6 +55,11 @@ public class SegmentedByteArray implements VariableLengthData {
                 ThreadLocal.withInitial(() -> StandardCharsets.US_ASCII.newDecoder());
     }
 
+    private static class AsciiComparisonBufferHolder {
+        // Fixed size: large fields must not retain a correspondingly large buffer per thread.
+        private static final ThreadLocal<char[]> buffer = ThreadLocal.withInitial(() -> new char[2048]);
+    }
+
     private byte[][] segments;
     private final int log2OfSegmentSize;
     private final int bitmask;
@@ -221,6 +226,23 @@ public class SegmentedByteArray implements VariableLengthData {
 
         byte[][] currentSegments = segments;
         int segmentSize = 1 << log2OfSegmentSize;
+        if(length == testLength) {
+            if(length >= 128)
+                return isAsciiStringEqualWithBuffer(position, length, testValue);
+            int index = 0;
+            while(index < length) {
+                long currentPosition = position + index;
+                int segmentOffset = (int)(currentPosition & bitmask);
+                int end = Math.min(length, index + segmentSize - segmentOffset);
+                byte[] segment = currentSegments[(int)(currentPosition >>> log2OfSegmentSize)];
+                while(index < end) {
+                    // A negative continuation byte must not match a Java char.
+                    if(segment[segmentOffset++] != testValue.charAt(index++))
+                        return false;
+                }
+            }
+            return true;
+        }
         int i = 0;
         int count = 0;
         int value = 0;
@@ -246,6 +268,32 @@ public class SegmentedByteArray implements VariableLengthData {
         }
 
         return complete && count == testLength;
+    }
+
+    private boolean isAsciiStringEqualWithBuffer(long position, int length, String testValue) {
+        // Reject early mismatches before looking up or allocating scratch space.
+        for(int i = 0; i < 16; i++) {
+            if(get(position + i) != testValue.charAt(i))
+                return false;
+        }
+        char[] candidate = AsciiComparisonBufferHolder.buffer.get();
+        byte[][] currentSegments = segments;
+        int segmentSize = 1 << log2OfSegmentSize;
+        int index = 16;
+        while(index < length) {
+            long currentPosition = position + index;
+            int segmentOffset = (int)(currentPosition & bitmask);
+            int count = Math.min(length - index, Math.min(segmentSize - segmentOffset, candidate.length));
+            byte[] segment = currentSegments[(int)(currentPosition >>> log2OfSegmentSize)];
+            testValue.getChars(index, index + count, candidate, 0);
+            for(int i = 0; i < count; i++) {
+                // Preserve signed-byte comparison: encoded continuation bytes cannot equal chars.
+                if(segment[segmentOffset + i] != candidate[i])
+                    return false;
+            }
+            index += count;
+        }
+        return true;
     }
 
     @Override
