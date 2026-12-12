@@ -93,10 +93,7 @@ public abstract class HollowHistoricalTypeDataAccess implements HollowTypeDataAc
             recorder.recordStackTrace(2);
     }
 
-    /**
-     * @return the records this state copied, at their ordinals in the copy
-     */
-    public HollowTypeReadState getRemovedRecords() {
+    HollowTypeReadState getRemovedRecords() {
         return removedRecords;
     }
 
