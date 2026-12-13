@@ -171,11 +171,39 @@ public class HollowHistoryTypeKeyIndex {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < primaryKey.numFields(); i++) {
             Object valueAtField = ordinalMapping.getFieldObject(keyOrdinal, i, fieldTypes[i]);
-            builder.append(valueAtField);
+            if (valueAtField instanceof byte[]) {
+                builder.append(toHex((byte[]) valueAtField));
+            } else {
+                builder.append(valueAtField);
+            }
             if (i < primaryKey.numFields() - 1)
                 builder.append(MULTI_FIELD_KEY_DELIMITER);
         }
         return builder.toString();
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >> 4) & 0xF, 16)).append(Character.forDigit(b & 0xF, 16));
+        }
+        return hex.toString();
+    }
+
+    private static byte[] fromHex(String hex) throws NumberFormatException {
+        if (hex.length() % 2 != 0) {
+            throw new NumberFormatException("Hex string must have an even number of digits: " + hex);
+        }
+        byte[] bytes = new byte[hex.length() / 2];
+        for (int i = 0; i < bytes.length; i++) {
+            int high = Character.digit(hex.charAt(2 * i), 16);
+            int low = Character.digit(hex.charAt(2 * i + 1), 16);
+            if (high < 0 || low < 0) {
+                throw new NumberFormatException("Invalid hex string: " + hex);
+            }
+            bytes[i] = (byte) ((high << 4) | low);
+        }
+        return bytes;
     }
 
     private void getMatchesForField(int fieldIdx, String strVal, IntList matchingKeys) throws NumberFormatException {
@@ -206,6 +234,11 @@ public class HollowHistoryTypeKeyIndex {
                 final float queryFloat = Float.parseFloat(strVal);
                 hashCode = HollowReadFieldUtils.floatHashCode(queryFloat);
                 objectToFind = queryFloat;
+                break;
+            case BYTES:
+                final byte[] queryBytes = fromHex(strVal);
+                hashCode = HollowReadFieldUtils.byteArrayHashCode(queryBytes);
+                objectToFind = queryBytes;
                 break;
             default:
         }

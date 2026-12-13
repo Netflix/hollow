@@ -27,6 +27,7 @@ import com.netflix.hollow.core.schema.HollowObjectSchema.FieldType;
 import com.netflix.hollow.core.util.IntList;
 import com.netflix.hollow.tools.util.ObjectInternPool;
 import java.util.Arrays;
+import java.util.Objects;
 
 public class HollowOrdinalMapper {
     private int size = 0;
@@ -82,7 +83,7 @@ public class HollowOrdinalMapper {
         for(int i=0;i<fieldHashes[scanIndex].size();i++) {
             int assignedOrdinal = fieldHashes[scanIndex].get(i);
             Object object = getFieldObject(assignedOrdinal, field, type);
-            if(object.equals(objectToMatch))
+            if(Objects.deepEquals(object, objectToMatch))
                 results.add(assignedOrdinal);
         }
     }
@@ -134,7 +135,7 @@ public class HollowOrdinalMapper {
                 return false;
             }
             Object existingFieldObjectValue = memoizedPool.getObject(existingFieldOrdinalValue, keyFieldTypes[fieldIdx]);
-            if (!newFieldValue.equals(existingFieldObjectValue)) {
+            if (!Objects.deepEquals(newFieldValue, existingFieldObjectValue)) {
                 return false;
             }
         }

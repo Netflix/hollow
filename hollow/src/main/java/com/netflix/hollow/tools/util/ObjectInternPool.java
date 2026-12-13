@@ -49,6 +49,8 @@ public class ObjectInternPool {
                 return getLong(pointer);
             case STRING:
                 return getString(pointer);
+            case BYTES:
+                return getBytes(pointer);
             default:
                 throw new IllegalArgumentException("Unknown type " + type);
         }
@@ -91,6 +93,17 @@ public class ObjectInternPool {
         return new String(bytes);
     }
 
+    public byte[] getBytes(long pointer) {
+        ByteData byteData = ordinalMap.getByteData().getUnderlyingArray();
+        int length = VarInt.readVInt(byteData, pointer);
+        int lengthSize = VarInt.sizeOfVInt(length);
+        byte[] bytes = new byte[length];
+        for(int i=0;i<length;i++) {
+            bytes[i] = byteData.get(pointer+lengthSize+i);
+        }
+        return bytes;
+    }
+
     public int writeAndGetOrdinal(Object objectToIntern) {
         ByteDataArray buf = new ByteDataArray();
         if(objectToIntern==null) {
@@ -113,6 +126,12 @@ public class ObjectInternPool {
         } else if(objectToIntern instanceof String) {
             VarInt.writeVInt(buf, ((String) objectToIntern).length());
             for (byte b : ((String) objectToIntern).getBytes()) {
+                buf.write(b);
+            }
+        } else if(objectToIntern instanceof byte[]) {
+            byte[] bytes = (byte[]) objectToIntern;
+            VarInt.writeVInt(buf, bytes.length);
+            for (byte b : bytes) {
                 buf.write(b);
             }
         } else if(objectToIntern instanceof Boolean) {
