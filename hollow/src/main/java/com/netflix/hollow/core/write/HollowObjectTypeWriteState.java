@@ -18,6 +18,7 @@ package com.netflix.hollow.core.write;
 
 import com.netflix.hollow.core.memory.ByteData;
 import com.netflix.hollow.core.memory.ByteDataArray;
+import com.netflix.hollow.core.memory.SegmentedByteArray;
 import com.netflix.hollow.core.memory.ThreadSafeBitSet;
 import com.netflix.hollow.core.memory.encoding.FixedLengthElementArray;
 import com.netflix.hollow.core.memory.encoding.VarInt;
@@ -374,7 +375,7 @@ public class HollowObjectTypeWriteState extends HollowTypeWriteState {
         FieldType fieldType = getSchema().getFieldType(fieldIndex);
         long fieldBitOffset = recordBitOffset + fieldStats.getFieldBitOffset(fieldIndex);
         int bitsPerElement = fieldStats.getMaxBitsForField(fieldIndex);
-        ByteData data = getByteDataForOrdinal(ordinal);
+        SegmentedByteArray data = getByteDataForOrdinal(ordinal);
 
         switch(fieldType) {
         case BOOLEAN:
