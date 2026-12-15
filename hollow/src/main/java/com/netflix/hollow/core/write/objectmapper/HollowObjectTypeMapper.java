@@ -18,8 +18,10 @@ package com.netflix.hollow.core.write.objectmapper;
 
 import com.netflix.hollow.api.objects.HollowRecord;
 import com.netflix.hollow.api.objects.generic.GenericHollowObject;
+import com.netflix.hollow.api.objects.generic.GenericHollowRecordHelper;
 import com.netflix.hollow.core.index.key.PrimaryKey;
 import com.netflix.hollow.core.memory.HollowUnsafeHandle;
+import com.netflix.hollow.core.read.dataaccess.HollowObjectTypeDataAccess;
 import com.netflix.hollow.core.schema.HollowObjectSchema;
 import com.netflix.hollow.core.schema.HollowObjectSchema.FieldType;
 import com.netflix.hollow.core.write.HollowObjectTypeWriteState;
@@ -210,6 +212,8 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
     protected Object parseHollowRecord(HollowRecord record) {
         try {
             GenericHollowObject hollowObject = (GenericHollowObject) record;
+            HollowObjectTypeDataAccess dataAccess = hollowObject.getTypeDataAccess();
+            int ordinal = hollowObject.getOrdinal();
 
             HollowObjectSchema objectSchema = (HollowObjectSchema) record.getSchema();
             Object obj = null;
@@ -219,7 +223,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                 for (int i = 0; i < objectSchema.numFields(); i++) {
                     int posInPojoSchema = schema.getPosition(objectSchema.getFieldName(i));
                     if (posInPojoSchema != -1) {
-                        obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(hollowObject);
+                        obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(dataAccess, ordinal, i);
                     }
                 }
             } else if (clazz.isEnum()) {
@@ -230,7 +234,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     String fieldName = objectSchema.getFieldName(i);
                     int posInPojoSchema = schema.getPosition(fieldName);
                     if (fieldName.equals(MappedFieldType.ENUM_NAME.getSpecialFieldName()) && posInPojoSchema != -1) {
-                        obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(hollowObject);
+                        obj = mappedFields.get(posInPojoSchema).parseBoxedWrapper(dataAccess, ordinal, i);
                     }
                 }
             } else {
@@ -238,7 +242,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                 for (int i = 0; i < objectSchema.numFields(); i++) {
                     int posInPojoSchema = schema.getPosition(objectSchema.getFieldName(i));
                     if (posInPojoSchema != -1) {
-                        mappedFields.get(posInPojoSchema).copy(obj, hollowObject);
+                        mappedFields.get(posInPojoSchema).copy(obj, dataAccess, ordinal, i);
                     }
                 }
             }
@@ -627,19 +631,19 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
             }
         }
 
-        public void copy(Object pojo, GenericHollowObject rec) {
+        public void copy(Object pojo, HollowObjectTypeDataAccess rec, int ordinal, int fieldIndex) {
             switch (fieldType) {
                 case BOOLEAN:
-                    if (!rec.isNull(fieldName)) {
-                        unsafe.putBoolean(pojo, fieldOffset, rec.getBoolean(fieldName));
+                    if (!rec.isNull(ordinal, fieldIndex)) {
+                        unsafe.putBoolean(pojo, fieldOffset, Boolean.TRUE.equals(rec.readBoolean(ordinal, fieldIndex)));
                     }
                     break;
                 case INT:
-                    int intValue = rec.getInt(fieldName);
+                    int intValue = rec.readInt(ordinal, fieldIndex);
                     unsafe.putInt(pojo, fieldOffset, intValue);
                     break;
                 case SHORT:
-                    int shortValue = rec.getInt(fieldName);
+                    int shortValue = rec.readInt(ordinal, fieldIndex);
                     if (shortValue == Integer.MIN_VALUE) {
                         unsafe.putShort(pojo, fieldOffset, Short.MIN_VALUE);
                     } else {
@@ -647,7 +651,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     }
                     break;
                 case BYTE:
-                    int byteValue = rec.getInt(fieldName);
+                    int byteValue = rec.readInt(ordinal, fieldIndex);
                     if (byteValue == Integer.MIN_VALUE) {
                         unsafe.putByte(pojo, fieldOffset, Byte.MIN_VALUE);
                     } else {
@@ -655,7 +659,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     }
                     break;
                 case CHAR:
-                    int charValue = rec.getInt(fieldName);
+                    int charValue = rec.readInt(ordinal, fieldIndex);
                     if (charValue == Integer.MIN_VALUE) {
                         unsafe.putChar(pojo, fieldOffset, Character.MIN_VALUE);
                     } else {
@@ -663,81 +667,81 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     }
                     break;
                 case LONG:
-                    long longValue = rec.getLong(fieldName);
+                    long longValue = rec.readLong(ordinal, fieldIndex);
                     unsafe.putLong(pojo, fieldOffset, longValue);
                     break;
                 case DOUBLE:
-                    double doubleValue = rec.getDouble(fieldName);
+                    double doubleValue = rec.readDouble(ordinal, fieldIndex);
                     unsafe.putDouble(pojo, fieldOffset, doubleValue);
                     break;
                 case FLOAT:
-                    float floatValue = rec.getFloat(fieldName);
+                    float floatValue = rec.readFloat(ordinal, fieldIndex);
                     unsafe.putFloat(pojo, fieldOffset, floatValue);
                     break;
                 case STRING:
-                    unsafe.putObject(pojo, fieldOffset, rec.getString(fieldName));
+                    unsafe.putObject(pojo, fieldOffset, rec.readString(ordinal, fieldIndex));
                     break;
                 case BYTES:
-                    unsafe.putObject(pojo, fieldOffset, rec.getBytes(fieldName));
+                    unsafe.putObject(pojo, fieldOffset, rec.readBytes(ordinal, fieldIndex));
                     break;
                 case INLINED_BOOLEAN:
-                    if (!rec.isNull(fieldName)) {
-                        unsafe.putObject(pojo, fieldOffset, Boolean.valueOf(rec.getBoolean(fieldName)));
+                    if (!rec.isNull(ordinal, fieldIndex)) {
+                        unsafe.putObject(pojo, fieldOffset, Boolean.valueOf(Boolean.TRUE.equals(rec.readBoolean(ordinal, fieldIndex))));
                     }
                     break;
                 case INLINED_INT:
-                    int inlinedIntValue = rec.getInt(fieldName);
+                    int inlinedIntValue = rec.readInt(ordinal, fieldIndex);
                     if (inlinedIntValue != Integer.MIN_VALUE) {
                         unsafe.putObject(pojo, fieldOffset, Integer.valueOf(inlinedIntValue));
                     }
                     break;
                 case INLINED_SHORT:
-                    int inlinedShortValue = rec.getInt(fieldName);
+                    int inlinedShortValue = rec.readInt(ordinal, fieldIndex);
                     if (inlinedShortValue != Integer.MIN_VALUE) {
                         unsafe.putObject(pojo, fieldOffset, Short.valueOf((short) inlinedShortValue));
                     }
                     break;
                 case INLINED_BYTE:
-                    int inlinedByteValue = rec.getInt(fieldName);
+                    int inlinedByteValue = rec.readInt(ordinal, fieldIndex);
                     if (inlinedByteValue != Integer.MIN_VALUE) {
                         unsafe.putObject(pojo, fieldOffset, Byte.valueOf((byte) inlinedByteValue));
                     }
                     break;
                 case INLINED_CHAR:
-                    int inlinedCharValue = rec.getInt(fieldName);
+                    int inlinedCharValue = rec.readInt(ordinal, fieldIndex);
                     if (inlinedCharValue != Integer.MIN_VALUE) {
                         unsafe.putObject(pojo, fieldOffset, Character.valueOf((char) inlinedCharValue));
                     }
                     break;
                 case INLINED_LONG:
-                    long inlinedLongValue = rec.getLong(fieldName);
+                    long inlinedLongValue = rec.readLong(ordinal, fieldIndex);
                     if (inlinedLongValue != Long.MIN_VALUE) {
                         unsafe.putObject(pojo, fieldOffset, Long.valueOf(inlinedLongValue));
                     }
                     break;
                 case INLINED_DOUBLE:
-                    double inlinedDoubleValue = rec.getDouble(fieldName);
+                    double inlinedDoubleValue = rec.readDouble(ordinal, fieldIndex);
                     if (!Double.isNaN(inlinedDoubleValue)) {
                         unsafe.putObject(pojo, fieldOffset, Double.valueOf(inlinedDoubleValue));
                     }
                     break;
                 case INLINED_FLOAT:
-                    float inlinedFloatValue = rec.getFloat(fieldName);
+                    float inlinedFloatValue = rec.readFloat(ordinal, fieldIndex);
                     if (!Float.isNaN(inlinedFloatValue)) {
                         unsafe.putObject(pojo, fieldOffset, Float.valueOf(inlinedFloatValue));
                     }
                     break;
                 case INLINED_STRING:
-                    unsafe.putObject(pojo, fieldOffset, rec.getString(fieldName));
+                    unsafe.putObject(pojo, fieldOffset, rec.readString(ordinal, fieldIndex));
                     break;
                 case DATE_TIME:
-                    long dateValue = rec.getLong(fieldName);
+                    long dateValue = rec.readLong(ordinal, fieldIndex);
                     if (dateValue != Long.MIN_VALUE) {
                         unsafe.putObject(pojo, fieldOffset, new Date(dateValue));
                     }
                     break;
                 case ENUM_NAME:
-                    String enumNameValue = rec.getString(fieldName);
+                    String enumNameValue = rec.readString(ordinal, fieldIndex);
                     if (enumNameValue != null) {
                         try {
                             Object val = Enum.valueOf((Class<Enum>) type, enumNameValue);
@@ -748,7 +752,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                     }
                     break;
                 case REFERENCE:
-                    HollowRecord fieldRecord = rec.getReferencedGenericRecord(fieldName);
+                    HollowRecord fieldRecord = readReferencedRecord(rec, ordinal, fieldIndex);
                     if(fieldRecord != null) {
                         unsafe.putObject(pojo, fieldOffset, subTypeMapper.parseHollowRecord(fieldRecord));
                     }
@@ -758,61 +762,69 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
             }
         }
 
-        private Object parseBoxedWrapper(GenericHollowObject record) {
+        private HollowRecord readReferencedRecord(HollowObjectTypeDataAccess rec, int ordinal, int fieldIndex) {
+            String referencedType = rec.getSchema().getReferencedType(fieldIndex);
+            if(referencedType == null) // not a reference in this data: defer to the lookup by name
+                return new GenericHollowObject(rec, ordinal).getReferencedGenericRecord(fieldName);
+            int referencedOrdinal = rec.readOrdinal(ordinal, fieldIndex);
+            return referencedOrdinal == -1 ? null : GenericHollowRecordHelper.instantiate(rec.getDataAccess(), referencedType, referencedOrdinal);
+        }
+
+        private Object parseBoxedWrapper(HollowObjectTypeDataAccess record, int ordinal, int fieldIndex) {
             switch (fieldType) {
                 case BOOLEAN:
-                    if (record.isNull(fieldName)) {
+                    if (record.isNull(ordinal, fieldIndex)) {
                         return null;
                     }
-                    return record.getBoolean(fieldName);
+                    return Boolean.TRUE.equals(record.readBoolean(ordinal, fieldIndex));
                 case INT:
-                    int intValue = record.getInt(fieldName);
+                    int intValue = record.readInt(ordinal, fieldIndex);
                     if (intValue == Integer.MIN_VALUE) {
                         return null;
                     }
                     return Integer.valueOf(intValue);
                 case SHORT:
-                    int shortValue = record.getInt(fieldName);
+                    int shortValue = record.readInt(ordinal, fieldIndex);
                     if (shortValue == Integer.MIN_VALUE) {
                         return null;
                     }
                     return Short.valueOf((short) shortValue);
                 case BYTE:
-                    int byteValue = record.getInt(fieldName);
+                    int byteValue = record.readInt(ordinal, fieldIndex);
                     if (byteValue == Integer.MIN_VALUE) {
                         return null;
                     }
                     return Byte.valueOf((byte) byteValue);
                 case CHAR:
-                    int charValue = record.getInt(fieldName);
+                    int charValue = record.readInt(ordinal, fieldIndex);
                     if (charValue == Integer.MIN_VALUE) {
                         return null;
                     }
                     return Character.valueOf((char) charValue);
                 case LONG:
-                    long longValue = record.getLong(fieldName);
+                    long longValue = record.readLong(ordinal, fieldIndex);
                     if (longValue == Long.MIN_VALUE) {
                         return null;
                     }
                     return Long.valueOf(longValue);
                 case FLOAT:
-                    float floatValue = record.getFloat(fieldName);
+                    float floatValue = record.readFloat(ordinal, fieldIndex);
                     if (Float.isNaN(floatValue)) {
                         return null;
                     }
                     return Float.valueOf(floatValue);
                 case DOUBLE:
-                    double doubleValue = record.getDouble(fieldName);
+                    double doubleValue = record.readDouble(ordinal, fieldIndex);
                     if (Double.isNaN(doubleValue)) {
                         return null;
                     }
                     return Double.valueOf(doubleValue);
                 case STRING:
-                    return record.getString(fieldName);
+                    return record.readString(ordinal, fieldIndex);
                 case BYTES:
-                    return record.getBytes(fieldName);
+                    return record.readBytes(ordinal, fieldIndex);
                 case ENUM_NAME:
-                    String enumName = record.getString(fieldName);
+                    String enumName = record.readString(ordinal, fieldIndex);
                     if (enumName == null) {
                         return null;
                     }
@@ -822,7 +834,7 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
                         return null;
                     }
                 case DATE_TIME: {
-                    long dateValue = record.getLong(fieldName);
+                    long dateValue = record.readLong(ordinal, fieldIndex);
                     if (dateValue == Long.MIN_VALUE) {
                         return null;
                     }
