@@ -43,7 +43,7 @@ public class IntList {
 
     public void add(int value) {
         if(values.length == size)
-            values = Arrays.copyOf(values, (values.length * 3) / 2);
+            values = Arrays.copyOf(values, size + Math.max(1, size / 2));
         values[size++] = value;
     }
 
