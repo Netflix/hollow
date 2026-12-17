@@ -21,6 +21,7 @@ import com.netflix.hollow.core.memory.encoding.HashCodes;
 import com.netflix.hollow.core.read.HollowReadFieldUtils;
 import com.netflix.hollow.core.read.dataaccess.HollowObjectTypeDataAccess;
 import com.netflix.hollow.core.schema.HollowObjectSchema;
+import com.netflix.hollow.core.schema.HollowSchema.SchemaType;
 import com.netflix.hollow.diffview.effigy.HollowEffigy;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,11 +53,11 @@ public class HollowEffigyCollectionPairer extends HollowEffigyFieldPairer {
         
         if(from.getFields().size() == 0) {
             for(int i=0;i<to.getFields().size();i++)
-                fieldPairs.add(new EffigyFieldPair(null, to.getFields().get(i), -1, i));
+                fieldPairs.add(new EffigyFieldPair(null, to.getFields().get(i), -1, i, isOrdered()));
             return fieldPairs;
         } else if(to.getFields().size() == 0) {
             for(int i=0;i<from.getFields().size();i++)
-                fieldPairs.add(new EffigyFieldPair(from.getFields().get(i), null, i, -1));
+                fieldPairs.add(new EffigyFieldPair(from.getFields().get(i), null, i, -1, isOrdered()));
         }
 
         int toFieldPathIndexes[][] = new int[matchHint.numFields()][];
@@ -94,7 +95,7 @@ public class HollowEffigyCollectionPairer extends HollowEffigyFieldPairer {
                 if(!matchedToElements.get(toIdx)) {
                     HollowEffigy toEffigy = getComparisonEffigy((HollowEffigy) to.getFields().get(toIdx).getValue());
                     if(recordsMatch(fromEffigy, toEffigy, fromFieldPathIndexes, toFieldPathIndexes)) {
-                        fieldPairs.add(new EffigyFieldPair(from.getFields().get(i), to.getFields().get(toIdx), i, toIdx));
+                        fieldPairs.add(new EffigyFieldPair(from.getFields().get(i), to.getFields().get(toIdx), i, toIdx, isOrdered()));
                         
                         matchedFromElements.set(i);
                         matchedToElements.set(toIdx);
@@ -205,7 +206,7 @@ public class HollowEffigyCollectionPairer extends HollowEffigyFieldPairer {
                 if(pairedToIndices.get(toIndex))
                     continue;
 
-                fieldPairs.add(new EffigyFieldPair(from.getFields().get(fromIndex), to.getFields().get(toIndex), fromIndex, toIndex));
+                fieldPairs.add(new EffigyFieldPair(from.getFields().get(fromIndex), to.getFields().get(toIndex), fromIndex, toIndex, isOrdered()));
                 pairedFromIndices.set(fromIndex);
                 pairedToIndices.set(toIndex);
             }
@@ -220,12 +221,12 @@ public class HollowEffigyCollectionPairer extends HollowEffigyFieldPairer {
     private void addUnmatchedElements(List<EffigyFieldPair> fieldPairs, BitSet pairedFromIndices, BitSet pairedToIndices) {
         for(int i=0;i<from.getFields().size();i++) {
             if(!pairedFromIndices.get(i))
-                fieldPairs.add(new EffigyFieldPair(from.getFields().get(i), null, i, -1));
+                fieldPairs.add(new EffigyFieldPair(from.getFields().get(i), null, i, -1, isOrdered()));
         }
 
         for(int i=0;i<to.getFields().size();i++) {
             if(!pairedToIndices.get(i))
-                fieldPairs.add(new EffigyFieldPair(null, to.getFields().get(i), -1, i));
+                fieldPairs.add(new EffigyFieldPair(null, to.getFields().get(i), -1, i, isOrdered()));
         }
     }
 
@@ -259,6 +260,11 @@ public class HollowEffigyCollectionPairer extends HollowEffigyFieldPairer {
         }
 
         return diffMatrixElements;
+    }
+
+    protected boolean isOrdered() {
+        return from.getDataAccess() == null
+                || from.getDataAccess().getSchema().getSchemaType() == SchemaType.LIST;
     }
 
     protected HollowEffigy getComparisonEffigy(HollowEffigy effigy) {
