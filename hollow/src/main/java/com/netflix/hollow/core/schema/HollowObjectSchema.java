@@ -293,7 +293,7 @@ public class HollowObjectSchema extends HollowSchema {
     public int hashCode() {
         int result = getName().hashCode();
         result = 31 * result + getSchemaType().hashCode();
-        result = 31 * result + Objects.hash(primaryKey);
+        result = 31 * result + Objects.hashCode(primaryKey);
         result = 31 * result + Arrays.hashCode(fieldNames);
         result = 31 * result + Arrays.hashCode(fieldTypes);
         return result;
