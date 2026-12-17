@@ -168,7 +168,10 @@ public class HollowRecordJsonStringifier implements HollowStringifier<HollowReco
         HollowMapEntryOrdinalIterator ordinalIterator = typeDataAccess.ordinalIterator(ordinal);
 
         if (size == 0) {
-            writer.append("{ }");
+            HollowTypeDataAccess keyDataAccess = dataAccess.getTypeDataAccess(keyType);
+            boolean primitiveKey = keyDataAccess instanceof HollowObjectTypeDataAccess
+                    && isPrimitiveWrapper(((HollowObjectTypeDataAccess) keyDataAccess).getSchema());
+            writer.append(primitiveKey ? "{ }" : "[]");
         } else {
             if (dataAccess.getTypeDataAccess(keyType) instanceof HollowObjectTypeDataAccess) {
                 HollowObjectTypeDataAccess keyTypeDataAccess = (HollowObjectTypeDataAccess) dataAccess.getTypeDataAccess(keyType);
