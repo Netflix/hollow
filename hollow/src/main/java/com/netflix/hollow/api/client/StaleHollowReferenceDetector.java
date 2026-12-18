@@ -29,6 +29,12 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Detect stale Hollow references and USAGE of stale hollow references.
@@ -42,6 +48,8 @@ import java.util.List;
  * This class is also responsible for notifying the HollowUpdateListener if stale references or usage is detected.
  */
 public class StaleHollowReferenceDetector {
+
+    private static final Logger LOG = Logger.getLogger(StaleHollowReferenceDetector.class.getName());
 
     /// Every HOUSEKEEPING_INTERVAL, in milliseconds, check to see whether
     /// a) We should transition from the GRACE_PERIOD to the DISABLE_TEST_PERIOD
@@ -59,7 +67,7 @@ public class StaleHollowReferenceDetector {
 
     private final StackTraceRecorder stackTraceRecorder;
 
-    private Thread monitor;
+    private ScheduledFuture<?> monitor;
 
     public StaleHollowReferenceDetector(HollowConsumer.ObjectLongevityConfig config, HollowConsumer.ObjectLongevityDetector detector) {
         this.handles = new ArrayList<HollowWeakReferenceHandle>();
@@ -113,40 +121,87 @@ public class StaleHollowReferenceDetector {
         }
     }
 
+    /**
+     * Starts running housekeeping for this detector every {@code HOUSEKEEPING_INTERVAL}. Calling it again has no
+     * effect.
+     * <p>
+     * All detectors share one daemon thread, so the number of threads doesn't grow with the number of consumers, and a
+     * discarded consumer doesn't leave a thread behind until it's garbage collected. The scheduled task holds this
+     * detector weakly, so monitoring doesn't keep a discarded consumer alive, and it cancels itself once the detector
+     * has been collected.
+     */
     public void startMonitoring() {
+        startMonitoring(HOUSEKEEPING_INTERVAL);
+    }
+
+    // Visible for testing
+    synchronized void startMonitoring(long intervalMillis) {
         if (monitor == null) {
-            daemonThread(new Monitor(this), getClass(), "monitor")
-                    .start();
+            Monitor task = new Monitor(this);
+            task.future = SharedMonitor.EXECUTOR.scheduleWithFixedDelay(
+                    task, intervalMillis, intervalMillis, TimeUnit.MILLISECONDS);
+            monitor = task.future;
         }
+    }
+
+    // Visible for testing
+    synchronized ScheduledFuture<?> getMonitorFuture() {
+        return monitor;
     }
 
     public StackTraceRecorder getStaleReferenceStackTraceRecorder() {
         return stackTraceRecorder;
     }
 
-    private static class Monitor implements Runnable {
+    /**
+     * Holds the single daemon thread that runs housekeeping for every detector. It's created on first use.
+     */
+    private static final class SharedMonitor {
+        static final ScheduledExecutorService EXECUTOR = create();
+
+        private static ScheduledExecutorService create() {
+            ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1,
+                    r -> daemonThread(r, StaleHollowReferenceDetector.class, "monitor"));
+            // Drop a cancelled task from the queue straight away instead of when its next run would have been due.
+            executor.setRemoveOnCancelPolicy(true);
+            return executor;
+        }
+    }
+
+    /**
+     * One detector's periodic housekeeping. It holds the detector weakly and cancels itself once the detector has been
+     * garbage collected.
+     */
+    private static final class Monitor implements Runnable {
 
         private final WeakReference<StaleHollowReferenceDetector> ref;
+
+        private volatile ScheduledFuture<?> future;
 
         Monitor(StaleHollowReferenceDetector parent) {
             this.ref = new WeakReference<>(parent);
         }
 
+        @Override
         public void run() {
-            while (ref.get() != null) {
-
-                try {
-                    Thread.sleep(HOUSEKEEPING_INTERVAL);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+            StaleHollowReferenceDetector parent = ref.get();
+            if (parent == null) {
+                ScheduledFuture<?> f = future;
+                if (f != null) {
+                    f.cancel(false);
                 }
-                StaleHollowReferenceDetector parent = ref.get();
-                if (parent != null) {
-                    parent.housekeeping();
+                return;
+            }
 
-                    parent.detector.staleReferenceExistenceDetected(parent.countStaleReferenceExistenceSignals());
-                    parent.detector.staleReferenceUsageDetected(parent.countStaleReferenceUsageSignals());
-                }
+            try {
+                parent.housekeeping();
+
+                parent.detector.staleReferenceExistenceDetected(parent.countStaleReferenceExistenceSignals());
+                parent.detector.staleReferenceUsageDetected(parent.countStaleReferenceUsageSignals());
+            } catch (RuntimeException e) {
+                // If this escaped, the executor would silently stop running this detector's housekeeping. Log it and
+                // try again next interval instead. Other detectors are unaffected either way.
+                LOG.log(Level.WARNING, "Stale Hollow reference housekeeping failed", e);
             }
         }
     }
