@@ -17,6 +17,7 @@
 package com.netflix.hollow.api.consumer.longevity;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.fail;
 
 import com.netflix.hollow.api.codegen.HollowAPIGenerator;
@@ -27,12 +28,13 @@ import com.netflix.hollow.api.objects.HollowRecord;
 import com.netflix.hollow.core.index.HollowHashIndex;
 import com.netflix.hollow.core.index.HollowHashIndexResult;
 import com.netflix.hollow.core.index.HollowUniqueKeyIndex;
+import com.netflix.hollow.core.read.dataaccess.HollowDataAccess;
 import com.netflix.hollow.core.read.dataaccess.HollowTypeDataAccess;
 import com.netflix.hollow.core.read.engine.HollowReadStateEngine;
 import com.netflix.hollow.core.read.engine.HollowTypeReadState;
+import com.netflix.hollow.core.read.engine.PopulatedOrdinalListener;
 import com.netflix.hollow.core.read.engine.object.HollowObjectTypeReadState;
 import com.netflix.hollow.core.read.iterator.HollowOrdinalIterator;
-import com.netflix.hollow.core.util.AllHollowRecordCollection;
 import java.io.File;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -47,8 +49,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 /**
- * Indexes and generated {@code getAll…} built over a hold see the held version: a hold's types answer their populated
- * ordinals and max ordinal for it, and never expose the state engine's type states.
+ * Indexes built over a hold see the held version, as do the {@code getAll…} of a generated API: a hold's types answer
+ * their populated ordinals and max ordinal for it, and never expose the state engine's type states.
  */
 public class HeldIndexesTest {
 
@@ -74,11 +76,33 @@ public class HeldIndexesTest {
                 HollowTypeDataAccess held = hold.getDataAccess().getTypeDataAccess(type);
                 assertEquals(hold.getVersion() + " " + type, expected.getPopulatedOrdinals(), held.getPopulatedOrdinals());
                 assertEquals(expected.getPopulatedOrdinals().length() - 1, held.getMaxOrdinal());
-                try {
-                    held.getTypeState();
-                    fail(hold.getVersion() + " " + type);
-                } catch (UnsupportedOperationException expectedFailure) {
-                }
+
+                HollowTypeReadState typeState = held.getTypeState();
+                assertEquals(hold.getVersion() + " " + type, expected.getPopulatedOrdinals(), typeState.getPopulatedOrdinals());
+                assertEquals(held.getMaxOrdinal(), typeState.maxOrdinal());
+                assertSame(hold.getDataAccess(), typeState.getDataAccess());
+                assertSame(typeState, held.getTypeState());
+            }
+        }
+    }
+
+    @Test
+    public void aHoldsTypeStateHasNothingThatFollowsTheEngine() {
+        HollowTypeReadState typeState = holds.get(0).getDataAccess().getTypeDataAccess("Movie").getTypeState();
+        List<Runnable> followTheEngine = Arrays.asList(
+                typeState::getStateEngine,
+                typeState::getPreviousOrdinals,
+                typeState::getListeners,
+                () -> typeState.getListener(PopulatedOrdinalListener.class),
+                () -> typeState.addListener(new PopulatedOrdinalListener()),
+                typeState::numShards,
+                typeState::getApproximateHeapFootprintInBytes,
+                () -> typeState.getChecksum(typeState.getSchema()));
+        for (Runnable read : followTheEngine) {
+            try {
+                read.run();
+                fail();
+            } catch (UnsupportedOperationException expected) {
             }
         }
     }
@@ -128,36 +152,15 @@ public class HeldIndexesTest {
     }
 
     @Test
-    public void aRegeneratedApisGetAllOnAHoldReturnsItsVersionsRecords() throws Exception {
+    public void getAllOfAGeneratedApiReturnsAHoldsRecords() throws Exception {
         List<Class<? extends HollowAPI>> apiClasses = generateApis();
         consumer.triggerRefreshTo(versions.get(4));
 
         for (Class<? extends HollowAPI> apiClass : apiClasses) {
-            for (HollowVersionHold hold : holds) {
-                Collection<?> movies = (Collection<?>) apiClass.getMethod("getAllMovie").invoke(hold.getAPI(apiClass));
-                BitSet ordinals = new BitSet();
-                for (Object movie : movies)
-                    ordinals.set(((HollowRecord) movie).getOrdinal());
+            for (HollowVersionHold hold : holds)
                 assertEquals(apiClass.getName() + " " + hold.getVersion(),
-                        fixture.reference(hold.getVersion()).getTypeState("Movie").getPopulatedOrdinals(), ordinals);
-            }
-        }
-    }
-
-    @Test
-    public void anApiGeneratedBeforeFailsOnAHoldRatherThanReadTheEngine() {
-        for (HollowVersionHold hold : holds) {
-            HollowTypeDataAccess movies = hold.getDataAccess().getTypeDataAccess("Movie");
-            try {
-                new AllHollowRecordCollection<Integer>(movies.getTypeState()) { // what its getAll… does
-                    @Override
-                    protected Integer getForOrdinal(int ordinal) {
-                        return ordinal;
-                    }
-                };
-                fail(String.valueOf(hold.getVersion()));
-            } catch (UnsupportedOperationException expected) {
-            }
+                        movies(hold.getVersion()).getPopulatedOrdinals(), allMovies(hold.getAPI(apiClass)));
+            assertEquals(apiClass.getName(), movies(versions.get(4)).getPopulatedOrdinals(), allMovies(engineApi(apiClass)));
         }
     }
 
@@ -187,6 +190,19 @@ public class HeldIndexesTest {
         ClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()}, getClass().getClassLoader());
         return Arrays.asList(loader.loadClass("held.generated.HeldAPI").asSubclass(HollowAPI.class),
                 loader.loadClass("held.parameterized.HeldAPI").asSubclass(HollowAPI.class));
+    }
+
+    /** The API over the state engine, as a consumer's own. */
+    private HollowAPI engineApi(Class<? extends HollowAPI> apiClass) throws Exception {
+        return apiClass.getConstructor(HollowDataAccess.class).newInstance(consumer.getStateEngine());
+    }
+
+    /** The ordinals of the records that a generated API's {@code getAllMovie()} returns. */
+    private static BitSet allMovies(HollowAPI api) throws Exception {
+        BitSet ordinals = new BitSet();
+        for (Object movie : (Collection<?>) api.getClass().getMethod("getAllMovie").invoke(api))
+            ordinals.set(((HollowRecord) movie).getOrdinal());
+        return ordinals;
     }
 
     /** Every movie id in any version. */
