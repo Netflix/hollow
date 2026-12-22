@@ -21,12 +21,32 @@ import java.util.Optional;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 public class HollowSnapshotLookbackTest {
+    private final HollowConsumer.BlobRetriever retriever = mock(HollowConsumer.BlobRetriever.class);
+
     @Test
     public void stopsRetrievingSnapshotsAfterLastAllowedAttempt() throws Exception {
-        HollowConsumer.BlobRetriever retriever = mock(HollowConsumer.BlobRetriever.class);
+        HollowUpdatePlan plan = planWithLastSnapshotStatus(HollowConsumer.AnnouncementStatus.NOT_ANNOUNCED);
+
+        assertEquals(0, plan.numTransitions());
+        verify(retriever).retrieveSnapshotBlob(10L);
+        verify(retriever).retrieveSnapshotBlob(7L);
+        verify(retriever, never()).retrieveSnapshotBlob(4L);
+    }
+
+    @Test
+    public void acceptsAnnouncedSnapshotOnLastAllowedAttempt() throws Exception {
+        HollowUpdatePlan plan = planWithLastSnapshotStatus(HollowConsumer.AnnouncementStatus.ANNOUNCED);
+
+        assertTrue(plan.isSnapshotPlan());
+        assertEquals(5L, plan.getSnapshotTransition().getToVersion());
+        verify(retriever, never()).retrieveSnapshotBlob(4L);
+    }
+
+    private HollowUpdatePlan planWithLastSnapshotStatus(HollowConsumer.AnnouncementStatus status) throws Exception {
         HollowConsumer.UpdatePlanBlobVerifier verifier = mock(HollowConsumer.UpdatePlanBlobVerifier.class);
         HollowConsumer.AnnouncementWatcher watcher = mock(HollowConsumer.AnnouncementWatcher.class);
         when(verifier.announcementVerificationEnabled()).thenReturn(true);
@@ -34,17 +54,14 @@ public class HollowSnapshotLookbackTest {
         when(verifier.announcementWatcher()).thenReturn(watcher);
         when(retriever.retrieveSnapshotBlob(10L)).thenReturn(snapshot(8L));
         when(retriever.retrieveSnapshotBlob(7L)).thenReturn(snapshot(5L));
-        when(watcher.getVersionAnnouncementStatus(anyLong())).thenReturn(HollowConsumer.AnnouncementStatus.NOT_ANNOUNCED);
+        when(watcher.getVersionAnnouncementStatus(8L)).thenReturn(HollowConsumer.AnnouncementStatus.NOT_ANNOUNCED);
+        when(watcher.getVersionAnnouncementStatus(5L)).thenReturn(status);
 
         HollowUpdatePlanner planner = new HollowUpdatePlanner(retriever,
                 HollowConsumer.DoubleSnapshotConfig.DEFAULT_CONFIG, verifier);
         HollowConsumer.VersionInfo desired = new HollowConsumer.VersionInfo(10L,
                 Optional.empty(), Optional.empty(), Optional.of(true));
-
-        assertEquals(0, planner.planInitializingUpdate(desired).numTransitions());
-        verify(retriever).retrieveSnapshotBlob(10L);
-        verify(retriever).retrieveSnapshotBlob(7L);
-        verify(retriever, never()).retrieveSnapshotBlob(4L);
+        return planner.planInitializingUpdate(desired);
     }
 
     private HollowConsumer.Blob snapshot(long version) {
