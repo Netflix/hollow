@@ -358,7 +358,7 @@
   #if($prevStateVersion != -1)
 	<a href="$basePath/state?version=$prevStateVersion">prev version</a>
   #end
-  <span id="current-version" style="margin-right: 50px; margin-left: 50px;">$currentStateVersion</span>
+  <span style="margin-right: 50px; margin-left: 50px;">$fromStateVersion &rarr; <span id="current-version">$currentStateVersion</span></span>
   #if($nextStateVersion != -1)
 	<a href="$basePath/state?version=$nextStateVersion">next version</a>
   #end

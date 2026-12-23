@@ -301,7 +301,7 @@ public class HollowHistory {
         // keys that were added/removed/modified in that version, and can then retrieve the data in those historic states
         // corresponding to those keys
         HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping = createKeyOrdinalMappingFromDelta(latestHollowReadStateEngine, false);
-        HollowHistoricalState historicalState = new HollowHistoricalState(newVersion, keyOrdinalMapping, historicalDataAccess, latestHeaderEntries);
+        HollowHistoricalState historicalState = new HollowHistoricalState(latestVersion, newVersion, keyOrdinalMapping, historicalDataAccess, latestHeaderEntries);
 
         addHistoricalState(historicalState);
         this.latestVersion = newVersion;
@@ -345,7 +345,7 @@ public class HollowHistory {
 
         // Depending on directionality (delta or reverse delta) the significance of additions and removal is flipped
         HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping = createKeyOrdinalMappingFromDelta(oldestHollowReadStateEngine, true);
-        HollowHistoricalState historicalState = new HollowHistoricalState(oldestVersion, keyOrdinalMapping, historicalDataAccess,
+        HollowHistoricalState historicalState = new HollowHistoricalState(newVersion, oldestVersion, keyOrdinalMapping, historicalDataAccess,
                 oldestHollowReadStateEngine.getHeaderTags());
 
         addReverseHistoricalState(historicalState);
@@ -396,7 +396,8 @@ public class HollowHistory {
 
             remappedDataAccess.setNextState(nextRemappedDataAccess);
             nextRemappedDataAccess = remappedDataAccess;
-            HollowHistoricalState remappedState = new HollowHistoricalState(historicalStateToRemap.getVersion(), remappedKeyOrdinalMapping, remappedDataAccess, historicalStateToRemap.getHeaderEntries());
+            HollowHistoricalState remappedState = new HollowHistoricalState(historicalStateToRemap.getFromVersion(),
+                    historicalStateToRemap.getVersion(), remappedKeyOrdinalMapping, remappedDataAccess, historicalStateToRemap.getHeaderEntries());
             remappedState.setNextState(nextRemappedState);
             nextRemappedState = remappedState;
             historicalStates.set(i, remappedState);
@@ -406,7 +407,7 @@ public class HollowHistory {
         historicalDataAccess.setNextState(newHollowStateEngine);
 
         HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping = createKeyOrdinalMappingFromDoubleSnapshot(newHollowStateEngine, remapper);
-        HollowHistoricalState historicalState = new HollowHistoricalState(newVersion, keyOrdinalMapping, historicalDataAccess, latestHeaderEntries);
+        HollowHistoricalState historicalState = new HollowHistoricalState(latestVersion, newVersion, keyOrdinalMapping, historicalDataAccess, latestHeaderEntries);
 
         addHistoricalState(historicalState);
         this.latestVersion = newVersion;

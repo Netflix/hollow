@@ -60,6 +60,7 @@ public class HistoryStatePage extends HistoryPage {
 
         ctx.put("typeChanges", typeChanges);
         ctx.put("headerEntries", getHeaderEntries(historicalState));
+        ctx.put("fromStateVersion", historicalState.getFromVersion());
         ctx.put("currentStateVersion", historicalState.getVersion());
         ctx.put("nextStateVersion", nextStateVersion);
         ctx.put("prevStateVersion", prevStateVersion);

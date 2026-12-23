@@ -28,6 +28,7 @@ import java.util.Map;
  */
 public class HollowHistoricalState {
 
+    private final long fromVersion;
     private final long version;
     private final HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping;
     private final HollowHistoricalStateDataAccess dataAccess;
@@ -35,10 +36,19 @@ public class HollowHistoricalState {
     private HollowHistoricalState nextState;
 
     public HollowHistoricalState(long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
+        this(dataAccess == null ? com.netflix.hollow.core.HollowConstants.VERSION_NONE : dataAccess.getVersion(), version, keyOrdinalMapping, dataAccess, headerEntries);
+    }
+
+    public HollowHistoricalState(long fromVersion, long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
+        this.fromVersion = fromVersion;
         this.version = version;
         this.dataAccess = dataAccess;
         this.keyOrdinalMapping = keyOrdinalMapping;
         this.headerEntries = headerEntries;
+    }
+
+    public long getFromVersion() {
+        return fromVersion;
     }
 
     /**
