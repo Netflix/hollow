@@ -16,12 +16,15 @@
  */
 package com.netflix.hollow.history.ui.model;
 
+import com.netflix.hollow.core.HollowConstants;
 import com.netflix.hollow.history.ui.pages.HistoryOverviewPage.ChangeBreakdown;
 import java.util.Map;
 
 public class HistoryOverviewRow {
 
     private final String dateDisplayString;
+    // Only the HTML label needs the source version. Keep it out of the overview JSON.
+    private final transient long fromVersion;
     private final long version;
     private final Map<String, ChangeBreakdown> topLevelChangesByType;
     private final ChangeBreakdown topLevelChanges;
@@ -36,6 +39,14 @@ public class HistoryOverviewRow {
     public HistoryOverviewRow(String dateDisplayString, long version, ChangeBreakdown topLevelChanges,
                               Map<String, ChangeBreakdown> topLevelChangesByType, String[] overviewDisplayHeaderValues,
                               String reshardingInvocationHeader) {
+        this(dateDisplayString, HollowConstants.VERSION_NONE, version, topLevelChanges, topLevelChangesByType,
+                overviewDisplayHeaderValues, reshardingInvocationHeader);
+    }
+
+    public HistoryOverviewRow(String dateDisplayString, long fromVersion, long version, ChangeBreakdown topLevelChanges,
+                              Map<String, ChangeBreakdown> topLevelChangesByType, String[] overviewDisplayHeaderValues,
+                              String reshardingInvocationHeader) {
+        this.fromVersion = fromVersion;
         this.dateDisplayString = dateDisplayString;
         this.version = version;
         this.topLevelChanges = topLevelChanges;
@@ -46,6 +57,15 @@ public class HistoryOverviewRow {
 
     public String getDateDisplayString() {
         return dateDisplayString;
+    }
+
+    public String getDisplayTimestamp() {
+        // The converter falls back to the version, which the label already includes.
+        return Long.toString(version).equals(dateDisplayString) ? "" : dateDisplayString;
+    }
+
+    public long getFromVersion() {
+        return fromVersion;
     }
 
     public long getVersion() {

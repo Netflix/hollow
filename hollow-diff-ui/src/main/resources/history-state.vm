@@ -14,7 +14,7 @@
  *     limitations under the License.
 *#
 
-<b>State: $currentStateVersion</b><p/>
+<b>State: $fromStateVersion &rarr; $currentStateVersion</b><p/>
 #if($prevStateVersion != -1)
 	<a href="$basePath/state?version=$prevStateVersion">&lt; prev version</a>
 #end
