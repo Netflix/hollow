@@ -49,7 +49,7 @@ public class HollowSchemaHash {
 
     @Override
     public int hashCode() {
-        return Objects.hash(hash);
+        return Objects.hashCode(hash);
     }
 
     @Override

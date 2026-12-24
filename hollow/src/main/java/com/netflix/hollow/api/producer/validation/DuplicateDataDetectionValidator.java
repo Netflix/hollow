@@ -423,7 +423,7 @@ public class DuplicateDataDetectionValidator implements ValidatorListener, Resto
 
     @Override
     public int hashCode() {
-        int result = Objects.hash(dataTypeName);
+        int result = dataTypeName.hashCode();
         result = 31 * result + Arrays.hashCode(fieldPathNames);
         return result;
     }

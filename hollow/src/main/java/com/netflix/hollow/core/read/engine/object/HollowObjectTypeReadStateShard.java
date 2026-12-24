@@ -17,6 +17,7 @@
 package com.netflix.hollow.core.read.engine.object;
 
 import static com.netflix.hollow.core.HollowConstants.ORDINAL_NONE;
+import static com.netflix.hollow.core.read.engine.HollowTypeReadStateShard.nextOrdinalInShard;
 
 import com.netflix.hollow.core.memory.ByteData;
 import com.netflix.hollow.core.memory.SegmentedByteArray;
@@ -239,7 +240,8 @@ class HollowObjectTypeReadStateShard implements HollowTypeReadStateShard {
             fieldIndexes[i] = schema.getPosition(commonFieldNames.get(i));
         }
 
-        int ordinal = populatedOrdinals.nextSetBit(0);
+        int numShards = shardNumberMask + 1;
+        int ordinal = populatedOrdinals.nextSetBit(shardNumber);
         while(ordinal != ORDINAL_NONE) {
             if((ordinal & shardNumberMask) == shardNumber) {
                 int shardOrdinal = ordinal >> shardOrdinalShift;
@@ -263,9 +265,12 @@ class HollowObjectTypeReadStateShard implements HollowTypeReadStateShard {
                         checksum.applyInt(findVarLengthFieldHashCode(startByte, endByte, numBitsForField, fieldIdx));
                     }
                 }
-            }
 
-            ordinal = populatedOrdinals.nextSetBit(ordinal + 1);
+                ordinal = ordinal + numShards;
+            } else {
+                ordinal = nextOrdinalInShard(ordinal, shardNumber, numShards);
+            }
+            ordinal = populatedOrdinals.nextSetBit(ordinal);
         }
     }
 
