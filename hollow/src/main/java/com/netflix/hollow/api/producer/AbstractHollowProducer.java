@@ -559,7 +559,7 @@ abstract class AbstractHollowProducer {
             }
             throw new RuntimeException(th);
         } finally {
-            artifacts.cleanup();
+            artifacts.cleanup(cycleStatus.cause);
             cycleCountSincePrimaryStatus ++;
         }
         return lastSuccessfulCycle;
@@ -728,18 +728,14 @@ abstract class AbstractHollowProducer {
                 if (--numStatesUntilNextSnapshot < 0) {
                     if (snapshotPublishExecutor == null) {
                         publishBlob(listeners, artifacts.snapshot);
-                        artifacts.markSnapshotPublishComplete();
                     } else {
                         // Submit the publish blob task to the executor
                         publishSnapshotBlobAsync(listeners, artifacts);
                     }
                     numStatesUntilNextSnapshot = numStatesBetweenSnapshots;
-                } else {
-                    artifacts.markSnapshotPublishComplete();
                 }
             } else {
                 publishBlob(listeners, artifacts.snapshot);
-                artifacts.markSnapshotPublishComplete();
                 numStatesUntilNextSnapshot = numStatesBetweenSnapshots;
             }
 
@@ -814,6 +810,7 @@ abstract class AbstractHollowProducer {
     private void publishSnapshotBlobAsync(ProducerListeners listeners, Artifacts artifacts) {
         HollowProducer.Blob blob = artifacts.snapshot;
         CompletableFuture<HollowProducer.Blob> cf = new CompletableFuture<>();
+        artifacts.snapshotPublishPending = true;
         try {
             snapshotPublishExecutor.execute(() -> {
                 Status.StageBuilder builder = new Status.StageBuilder();
@@ -828,14 +825,22 @@ abstract class AbstractHollowProducer {
                     cf.completeExceptionally(t);
                     throw t;
                 } finally {
-                    metrics.updateBlobTypeMetrics(builder.build(), blob);
-                    if (metricsCollector != null) {
-                        metricsCollector.collect(metrics);
+                    Throwable failure = builder.cause;
+                    try {
+                        metrics.updateBlobTypeMetrics(builder.build(), blob);
+                        if (metricsCollector != null) {
+                            metricsCollector.collect(metrics);
+                        }
+                    } catch (Throwable metricsFailure) {
+                        failure = metricsFailure;
+                        throw metricsFailure;
+                    } finally {
+                        artifacts.finishSnapshotPublish(failure);
                     }
                 }
-                artifacts.markSnapshotPublishComplete();
             });
         } catch (Throwable t) {
+            artifacts.finishSnapshotPublish(t);
             cf.completeExceptionally(t);
             metrics.updateBlobTypeMetrics(new Status.StageBuilder().fail(t).build(), blob);
             if (metricsCollector != null) {
@@ -1061,12 +1066,13 @@ abstract class AbstractHollowProducer {
         HollowProducer.HeaderBlob header = null;
 
         boolean cleanupCalled;
-        boolean snapshotPublishComplete;
+        // Only an outstanding asynchronous publish can outlive cycle cleanup.
+        boolean snapshotPublishPending;
 
-        synchronized void cleanup() {
+        synchronized void cleanup(Throwable cycleFailure) {
             cleanupCalled = true;
 
-            cleanupSnapshot();
+            cleanupSnapshot(cycleFailure);
 
             if (delta != null) {
                 delta.cleanup();
@@ -1082,15 +1088,23 @@ abstract class AbstractHollowProducer {
             }
         }
 
-        synchronized void markSnapshotPublishComplete() {
-            snapshotPublishComplete = true;
-
-            cleanupSnapshot();
+        synchronized void finishSnapshotPublish(Throwable publishFailure) {
+            snapshotPublishPending = false;
+            cleanupSnapshot(publishFailure);
         }
 
-        private void cleanupSnapshot() {
-            if (cleanupCalled && snapshotPublishComplete && snapshot != null) {
-                snapshot.cleanup();
+        private void cleanupSnapshot(Throwable primaryFailure) {
+            if (cleanupCalled && !snapshotPublishPending && snapshot != null) {
+                try {
+                    snapshot.cleanup();
+                } catch (RuntimeException cleanupFailure) {
+                    if (primaryFailure == null) {
+                        throw cleanupFailure;
+                    }
+                    if (primaryFailure != cleanupFailure) {
+                        primaryFailure.addSuppressed(cleanupFailure);
+                    }
+                }
                 snapshot = null;
             }
         }
