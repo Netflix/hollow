@@ -400,7 +400,16 @@ An `OBJECT` record is a fixed set of strongly typed fields.  Each field is repre
 
 ![Object Layout](img/memlayout-object.png)
 
-The number of bits used to represent a field which is one of the types (`INT`, `LONG`, `REFERENCE`) is exactly equal to the number of bits required to represent the maximum value contained in the field across all records.  The values for `INT` and `LONG` fields are represented using zig-zag encoding, so that smaller absolute values require fewer bits.  The values for `REFERENCE` fields are encoded as the referenced record’s ordinal, which along with the referenced type (from the schema) is sufficient to identify and locate the referenced record.
+The diagram shows the `id` and `releaseYear` values **before zig-zag encoding** to illustrate how the fields fit together.  Hollow zig-zag encodes `INT` and `LONG` values so that small absolute values take fewer bits.  For example, at ordinal 0 the year `1999` is stored as `3998` (`111110011110` in binary).
+
+For these four movies, the encoded `id` needs 4 bits and `releaseYear` needs 12.  The title's end offset still takes 7 bits.  Each record therefore takes 23 bits, with fields starting at offsets 0, 4, and 11.  Here is the first record as stored, with spaces between fields for readability:
+
+```text
+id   title   releaseYear
+0010 0001010 111110011110
+```
+
+For `INT`, `LONG`, and `REFERENCE` fields, Hollow chooses a width that fits the largest encoded value across the records and reserves the all-ones pattern for null.  A `REFERENCE` stores the referenced record's ordinal, which together with the referenced type from the schema identifies the record.
 
 32 bits are used to represent a `FLOAT`, and 64 bits are used to represent a `DOUBLE`.
 
