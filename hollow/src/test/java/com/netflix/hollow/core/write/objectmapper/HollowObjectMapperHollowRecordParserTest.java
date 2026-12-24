@@ -18,6 +18,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
@@ -27,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -309,6 +313,119 @@ public class HollowObjectMapperHollowRecordParserTest {
     TypeStateA1 result = readerMapper.readHollowRecord(obj);
 
     Assert.assertEquals("value", result.subValue.value);
+  }
+
+  @Test
+  public void testReadSchemaWithDifferentFieldOrderAndPresence() {
+    HollowReadStateEngine stateEngine = createReadStateEngine(new ReorderedV1("c", "x", 2L, 1));
+    HollowObjectMapper readerMapper = new HollowObjectMapper(new HollowWriteStateEngine());
+    readerMapper.initializeTypeState(ReorderedV2.class);
+
+    ReorderedV2 result = readerMapper.readHollowRecord(new GenericHollowObject(stateEngine, "Reordered", 0));
+
+    Assert.assertEquals(1, result.a);
+    Assert.assertEquals(2L, result.b);
+    Assert.assertEquals("c", result.c);
+    Assert.assertNull(result.onlyInV2); // not present in the data
+  }
+
+  @Test
+  public void testOneMapperReadsFromStateEnginesWithDifferentSchemas() {
+    HollowReadStateEngine v1StateEngine = createReadStateEngine(new ReorderedV1("c1", "x", 2L, 1));
+    HollowReadStateEngine v2StateEngine = createReadStateEngine(new ReorderedV2(3, 4L, "c2", 5));
+    HollowObjectMapper readerMapper = new HollowObjectMapper(new HollowWriteStateEngine());
+    readerMapper.initializeTypeState(ReorderedV2.class);
+
+    for (int i = 0; i < 3; i++) {
+      ReorderedV2 fromV1 = readerMapper.readHollowRecord(new GenericHollowObject(v1StateEngine, "Reordered", 0));
+      Assert.assertEquals(1, fromV1.a);
+      Assert.assertEquals(2L, fromV1.b);
+      Assert.assertEquals("c1", fromV1.c);
+      Assert.assertNull(fromV1.onlyInV2);
+
+      ReorderedV2 fromV2 = readerMapper.readHollowRecord(new GenericHollowObject(v2StateEngine, "Reordered", 0));
+      Assert.assertEquals(3, fromV2.a);
+      Assert.assertEquals(4L, fromV2.b);
+      Assert.assertEquals("c2", fromV2.c);
+      Assert.assertEquals(Integer.valueOf(5), fromV2.onlyInV2);
+    }
+  }
+
+  @Test
+  public void testOneMapperReadsFromStateEnginesConcurrently() throws Exception {
+    HollowReadStateEngine[] stateEngines = createReorderedStateEngines(4);
+    HollowObjectMapper readerMapper = new HollowObjectMapper(new HollowWriteStateEngine());
+    readerMapper.initializeTypeState(ReorderedV2.class);
+
+    ExecutorService executor = Executors.newFixedThreadPool(8);
+    try {
+      List<Future<?>> readers = new ArrayList<>();
+      for (int i = 0; i < 8; i++) {
+        readers.add(executor.submit(() -> {
+          for (int round = 0; round < 1000; round++) {
+            assertReadsFromEach(readerMapper, stateEngines);
+          }
+        }));
+      }
+      for (Future<?> reader : readers) {
+        reader.get();
+      }
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  // state engines alternate between the two schemas, each holding one record identified by its index
+  private HollowReadStateEngine[] createReorderedStateEngines(int count) {
+    HollowReadStateEngine[] stateEngines = new HollowReadStateEngine[count];
+    for (int i = 0; i < count; i++) {
+      stateEngines[i] = createReadStateEngine(i % 2 == 0
+          ? new ReorderedV1("c" + i, "x", i, i)
+          : new ReorderedV2(i, i, "c" + i, i));
+    }
+    return stateEngines;
+  }
+
+  private void assertReadsFromEach(HollowObjectMapper readerMapper, HollowReadStateEngine[] stateEngines) {
+    for (int i = 0; i < stateEngines.length; i++) {
+      ReorderedV2 result = readerMapper.readHollowRecord(new GenericHollowObject(stateEngines[i], "Reordered", 0));
+      Assert.assertEquals(i, result.a);
+      Assert.assertEquals(i, result.b);
+      Assert.assertEquals("c" + i, result.c);
+      Assert.assertEquals(i % 2 == 0 ? null : Integer.valueOf(i), result.onlyInV2);
+    }
+  }
+
+  @HollowTypeName(name = "Reordered")
+  static class ReorderedV1 {
+    final String c;
+    @HollowInline
+    final String onlyInV1;
+    final long b;
+    final int a;
+
+    ReorderedV1(String c, String onlyInV1, long b, int a) {
+      this.c = c;
+      this.onlyInV1 = onlyInV1;
+      this.b = b;
+      this.a = a;
+    }
+  }
+
+  @HollowTypeName(name = "Reordered")
+  static class ReorderedV2 {
+    final int a;
+    final long b;
+    final String c;
+    @HollowInline
+    final Integer onlyInV2;
+
+    ReorderedV2(int a, long b, String c, Integer onlyInV2) {
+      this.a = a;
+      this.b = b;
+      this.c = c;
+      this.onlyInV2 = onlyInV2;
+    }
   }
 
   @Test
