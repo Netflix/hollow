@@ -46,7 +46,7 @@
     
     #foreach($overviewRow in $overviewRows)
         <tr>
-            <td><a href="$basePath/state?version=$overviewRow.getVersion()">$overviewRow.getDateDisplayString() $overviewRow.getFromVersion() &rarr; $overviewRow.getVersion()</a></td>
+            <td><a href="$basePath/state?version=$overviewRow.getVersion()">$overviewRow.getDisplayTimestamp() $overviewRow.getFromVersion() &rarr; $overviewRow.getVersion()</a></td>
             <td>
                 <table width="100%"><tr>
                     <td align="left">$overviewRow.getTopLevelChanges().getTotal()</td>

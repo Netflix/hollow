@@ -39,7 +39,7 @@ public class HollowHistoricalState {
         this(dataAccess == null ? com.netflix.hollow.core.HollowConstants.VERSION_NONE : dataAccess.getVersion(), version, keyOrdinalMapping, dataAccess, headerEntries);
     }
 
-    public HollowHistoricalState(long fromVersion, long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
+    HollowHistoricalState(long fromVersion, long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
         this.fromVersion = fromVersion;
         this.version = version;
         this.dataAccess = dataAccess;

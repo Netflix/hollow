@@ -23,7 +23,8 @@ import java.util.Map;
 public class HistoryOverviewRow {
 
     private final String dateDisplayString;
-    private final long fromVersion;
+    // Only the HTML label needs the source version. Keep it out of the overview JSON.
+    private final transient long fromVersion;
     private final long version;
     private final Map<String, ChangeBreakdown> topLevelChangesByType;
     private final ChangeBreakdown topLevelChanges;
@@ -43,11 +44,6 @@ public class HistoryOverviewRow {
     }
 
     public HistoryOverviewRow(String dateDisplayString, long fromVersion, long version, ChangeBreakdown topLevelChanges,
-                              Map<String, ChangeBreakdown> topLevelChangesByType, String[] overviewDisplayHeaderValues) {
-        this(dateDisplayString, fromVersion, version, topLevelChanges, topLevelChangesByType, overviewDisplayHeaderValues, null);
-    }
-
-    public HistoryOverviewRow(String dateDisplayString, long fromVersion, long version, ChangeBreakdown topLevelChanges,
                               Map<String, ChangeBreakdown> topLevelChangesByType, String[] overviewDisplayHeaderValues,
                               String reshardingInvocationHeader) {
         this.fromVersion = fromVersion;
@@ -61,6 +57,11 @@ public class HistoryOverviewRow {
 
     public String getDateDisplayString() {
         return dateDisplayString;
+    }
+
+    public String getDisplayTimestamp() {
+        // The converter falls back to the version, which the label already includes.
+        return Long.toString(version).equals(dateDisplayString) ? "" : dateDisplayString;
     }
 
     public long getFromVersion() {

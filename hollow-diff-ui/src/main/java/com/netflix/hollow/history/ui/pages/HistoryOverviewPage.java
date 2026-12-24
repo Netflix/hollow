@@ -80,9 +80,6 @@ public class HistoryOverviewPage extends HistoryPage {
             String reshardingInvocationHeader = getReshardingInvocationTag(state);
 
             String timestamp = VersionTimestampConverter.getTimestamp(state.getVersion(), ui.getTimeZone());
-            if (timestamp.equals(Long.toString(state.getVersion()))) {
-                timestamp = "";
-            }
             rows.add(new HistoryOverviewRow(timestamp, state.getFromVersion(), state.getVersion(), totalBreakdown,
                     topLevelChangesByType, overviewDisplayHeaderValues, reshardingInvocationHeader));
         }
