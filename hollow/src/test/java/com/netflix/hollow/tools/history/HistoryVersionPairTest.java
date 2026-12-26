@@ -71,4 +71,43 @@ public class HistoryVersionPairTest {
         assertPair(live.getHistoricalStates()[0], 103, 201);
         assertPair(live.getHistoricalStates()[1], 101, 103);
     }
+
+    private HollowHistory historyWithReverseDelta(HollowReadStateEngine forward) throws Exception {
+        // Keep the forward writer at 201 so its next delta starts from the same version.
+        HollowWriteStateEngine reverseWriter = new HollowWriteStateEngine();
+        HollowObjectMapper reverseMapper = new HollowObjectMapper(reverseWriter);
+        reverseMapper.add(201);
+        HollowReadStateEngine reverse = StateEngineRoundTripper.roundTripSnapshot(reverseWriter);
+        HollowHistory history = new HollowHistory(forward, reverse, 201, 201, 5);
+        reverseMapper.add(101);
+        StateEngineRoundTripper.roundTripDelta(reverseWriter, reverse);
+        history.reverseDeltaOccurred(101);
+        return history;
+    }
+
+    @Test
+    public void doubleSnapshotPreservesReverseDeltaPair() throws Exception {
+        HollowHistory history = historyWithReverseDelta(snapshot(201));
+        history.doubleSnapshotOccurred(snapshot(301), 301);
+
+        HollowHistoricalState[] states = history.getHistoricalStates();
+        assertEquals(2, states.length);
+        assertPair(states[0], 201, 301);
+        assertPair(states[1], 101, 201);
+    }
+
+    @Test
+    public void doubleSnapshotPreservesForwardAndReverseDeltaPairs() throws Exception {
+        HollowReadStateEngine forward = snapshot(201);
+        HollowHistory history = historyWithReverseDelta(forward);
+        delta(forward, 301);
+        history.deltaOccurred(301);
+        history.doubleSnapshotOccurred(snapshot(401), 401);
+
+        HollowHistoricalState[] states = history.getHistoricalStates();
+        assertEquals(3, states.length);
+        assertPair(states[0], 301, 401);
+        assertPair(states[1], 201, 301);
+        assertPair(states[2], 101, 201);
+    }
 }
