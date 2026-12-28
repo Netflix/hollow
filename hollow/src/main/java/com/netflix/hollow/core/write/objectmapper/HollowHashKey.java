@@ -26,6 +26,7 @@ import java.lang.annotation.Target;
  * of type {@code Set} or {@code Map} has a hash key defining how the
  * hollow objects that are elements in a {@code Set} or are keys in a
  * {@code Map} are hashed.
+ * The object mapper logs a warning and ignores the annotation on other field types.
  * <p>
  * A hash is derived from the sequence of values obtained by resolving
  * the {@link #fields field} paths (in order) given an hollow object that is

@@ -40,11 +40,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Logger;
 import sun.misc.Unsafe;
 
 @SuppressWarnings("restriction")
 public class HollowObjectTypeMapper extends HollowTypeMapper {
-    
+
+    private static final Logger LOG = Logger.getLogger(HollowObjectTypeMapper.class.getName());
     private static final Set<Class<?>> BOXED_WRAPPERS = new HashSet<>(Arrays.asList(Boolean.class, Integer.class, Short.class, Byte.class, Character.class, Long.class, Float.class, Double.class, String.class, byte[].class, Date.class));
     private static final Unsafe unsafe = HollowUnsafeHandle.getUnsafe();
 
@@ -386,6 +388,11 @@ public class HollowObjectTypeMapper extends HollowTypeMapper {
             if (mapTypeNameAnnotation != null && !isMapType(this.type)) {
                 throw new IllegalStateException("@HollowMapTypeName on field '" + this.fieldName +
                         "' is only valid for Map fields");
+            }
+            if (hashKeyAnnotation != null && !Set.class.isAssignableFrom(f.getType())
+                    && !Map.class.isAssignableFrom(f.getType())) {
+                LOG.warning("Ignoring @HollowHashKey on " + f.getDeclaringClass().getName() + "." + fieldName
+                        + " because it only applies to Set and Map fields.");
             }
 
             HollowTypeMapper subTypeMapper = null;
