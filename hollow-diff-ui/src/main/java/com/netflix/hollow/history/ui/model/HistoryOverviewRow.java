@@ -64,6 +64,10 @@ public class HistoryOverviewRow {
         return Long.toString(version).equals(dateDisplayString) ? "" : dateDisplayString;
     }
 
+    public boolean hasFromVersion() {
+        return fromVersion != HollowConstants.VERSION_NONE;
+    }
+
     public long getFromVersion() {
         return fromVersion;
     }

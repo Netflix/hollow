@@ -22,6 +22,7 @@ import com.netflix.hollow.core.util.StateEngineRoundTripper;
 import com.netflix.hollow.core.write.HollowWriteStateEngine;
 import com.netflix.hollow.core.write.objectmapper.HollowObjectMapper;
 import com.netflix.hollow.history.ui.HollowHistoryUI;
+import com.netflix.hollow.tools.history.HollowHistoricalState;
 import com.netflix.hollow.tools.history.HollowHistory;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -29,6 +30,7 @@ import java.lang.reflect.Proxy;
 import java.util.TimeZone;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
 import org.junit.Test;
 
@@ -43,6 +45,26 @@ public class HistoryVersionLabelTest {
         String overview = render(new HistoryOverviewPage(ui));
         assertTrue(overview.contains("state?version=201\"> 101 &rarr; 201</a>"));
         assertTrue(render(new HistoryStatePage(ui)).contains("101 &rarr; 201"));
+        assertTrue(renderEnhancedState(ui).contains("101 &rarr; <span id=\"current-version\">201</span>"));
+    }
+
+    @Test
+    public void overviewLinksToDestinationWithoutUnknownSource() throws Exception {
+        String overview = render(new HistoryOverviewPage(createLegacyUi(201)));
+        assertTrue(overview.contains("state?version=201\"> 201</a>"));
+    }
+
+    @Test
+    public void bothStateTemplatesOmitUnknownSource() throws Exception {
+        HollowHistoryUI ui = createLegacyUi(201);
+        assertTrue(render(new HistoryStatePage(ui)).contains("<b>State: 201</b>"));
+        assertTrue(renderEnhancedState(ui).contains("><span id=\"current-version\">201</span>"));
+    }
+
+    @Test
+    public void overviewKeepsFormattedTimestampWithoutSource() throws Exception {
+        HistoryOverviewPage page = new HistoryOverviewPage(createLegacyUi(20241223143000000L));
+        assertTrue(render(page).contains("state?version=20241223143000000\">[12/23 14:30 UTC]  20241223143000000</a>"));
     }
 
     @Test
@@ -74,6 +96,26 @@ public class HistoryVersionLabelTest {
         assertEquals(expectedDate, row.get("dateDisplayString").getAsString());
         assertEquals(version, row.get("version").getAsLong());
         assertFalse(row.has("fromVersion"));
+        assertFalse(row.has("hasFromVersion"));
+    }
+
+    private HollowHistoryUI createLegacyUi(long version) throws Exception {
+        HollowHistory history = createUi(version).getHistory();
+        HollowHistoricalState state = history.getHistoricalState(version);
+        HollowHistoricalState legacy = new HollowHistoricalState(version, state.getKeyOrdinalMapping(),
+                state.getDataAccess(), state.getHeaderEntries());
+        HollowHistory legacyHistory = new HollowHistory(history.getLatestState(), version, 5) {
+            @Override
+            public HollowHistoricalState[] getHistoricalStates() {
+                return new HollowHistoricalState[] { legacy };
+            }
+
+            @Override
+            public HollowHistoricalState getHistoricalState(long requestedVersion) {
+                return requestedVersion == version ? legacy : null;
+            }
+        };
+        return new HollowHistoryUI("", legacyHistory, TimeZone.getTimeZone("UTC"));
     }
 
     private HollowHistoryUI createUi(long version) throws Exception {
@@ -89,14 +131,22 @@ public class HistoryVersionLabelTest {
         return new HollowHistoryUI("", history, TimeZone.getTimeZone("UTC"));
     }
 
+    private String renderEnhancedState(HollowHistoryUI ui) {
+        return render(new HistoryStatePage(ui), ui.getVelocityEngine().getTemplate("history-state-enhanced-ui.vm"));
+    }
+
     private String render(HistoryPage page) {
+        return render(page, page.template);
+    }
+
+    private String render(HistoryPage page, Template template) {
         HttpServletRequest request = (HttpServletRequest) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{HttpServletRequest.class},
                 (proxy, method, args) -> "getParameter".equals(method.getName()) ? "201" : null);
         VelocityContext context = new VelocityContext();
         page.setUpContext(request, null, context);
         StringWriter html = new StringWriter();
-        page.template.merge(context, html);
+        template.merge(context, html);
         return html.toString();
     }
 }

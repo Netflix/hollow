@@ -38,7 +38,7 @@ public class HollowHistoricalState {
     private HollowHistoricalState nextState;
 
     public HollowHistoricalState(long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
-        this(dataAccess == null ? VERSION_NONE : dataAccess.getVersion(), version, keyOrdinalMapping, dataAccess, headerEntries);
+        this(VERSION_NONE, version, keyOrdinalMapping, dataAccess, headerEntries);
     }
 
     HollowHistoricalState(long fromVersion, long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {

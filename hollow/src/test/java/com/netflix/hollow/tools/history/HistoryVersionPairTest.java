@@ -21,6 +21,7 @@ import com.netflix.hollow.core.write.HollowWriteStateEngine;
 import com.netflix.hollow.core.write.objectmapper.HollowObjectMapper;
 import org.junit.Test;
 
+import static com.netflix.hollow.core.HollowConstants.VERSION_NONE;
 import static org.junit.Assert.assertEquals;
 
 public class HistoryVersionPairTest {
@@ -40,6 +41,20 @@ public class HistoryVersionPairTest {
     private void assertPair(HollowHistoricalState state, long from, long to) {
         assertEquals(from, state.getFromVersion());
         assertEquals(to, state.getVersion());
+    }
+
+    @Test
+    public void legacyConstructorDoesNotInferSourceFromReverseDelta() throws Exception {
+        HollowHistoricalState reverse = historyWithReverseDelta(snapshot(201)).getHistoricalStates()[0];
+        assertEquals(201, reverse.getDataAccess().getVersion());
+        HollowHistoricalState legacy = new HollowHistoricalState(reverse.getVersion(), reverse.getKeyOrdinalMapping(),
+                reverse.getDataAccess(), reverse.getHeaderEntries());
+        assertPair(legacy, VERSION_NONE, 201);
+    }
+
+    @Test
+    public void legacyConstructorWithoutDataAccessHasUnknownSource() {
+        assertPair(new HollowHistoricalState(201, null, null, null), VERSION_NONE, 201);
     }
 
     @Test
