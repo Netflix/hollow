@@ -31,6 +31,9 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
  * A {@link HollowBlobWriter} is used to serialize snapshot, delta, and reverse delta blobs based on the data state
@@ -41,7 +44,20 @@ public class HollowBlobWriter {
     private final HollowWriteStateEngine stateEngine;
     private final HollowBlobHeaderWriter headerWriter;
 
+    private final Executor serializationExecutor;
+
     public HollowBlobWriter(HollowWriteStateEngine stateEngine) {
+        this(stateEngine, null);
+    }
+
+    /**
+     * @param stateEngine the state to serialize
+     * @param serializationExecutor caller-owned executor for snapshot and delta calculations,
+     *        or null to create a pool per operation. Writes block until their tasks complete,
+     *        so the executor must have capacity to run tasks while the caller waits.
+     */
+    public HollowBlobWriter(HollowWriteStateEngine stateEngine, Executor serializationExecutor) {
+        this.serializationExecutor = serializationExecutor;
         this.stateEngine = stateEngine;
         this.headerWriter = new HollowBlobHeaderWriter();
     }
@@ -78,21 +94,7 @@ public class HollowBlobWriter {
         HollowBlobHeaderWrapper hollowBlobHeaderWrapper = buildHeader(partStreams, stateEngine.getSchemas(), false);
         writeHeaders(dos, partStreams, false, hollowBlobHeaderWrapper);
 
-        SimultaneousExecutor executor = new SimultaneousExecutor(getClass(), "write-snapshot");
-
-        for(final HollowTypeWriteState typeState : stateEngine.getOrderedTypeStates()) {
-            executor.execute(new Runnable() {
-                public void run() {
-                    typeState.calculateSnapshot();
-                }
-            });
-        }
-
-        try {
-            executor.awaitSuccessfulCompletion();
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        calculate("write-snapshot", HollowTypeWriteState::calculateSnapshot);
 
         for(HollowTypeWriteState typeState : stateEngine.getOrderedTypeStates()) {
             DataOutputStream partStream = partStreamsByType.get(typeState.getSchema().getName());
@@ -143,22 +145,10 @@ public class HollowBlobWriter {
         HollowBlobHeaderWrapper hollowBlobHeaderWrapper = buildHeader(partStreams, changedTypes, false);
         writeHeaders(dos, partStreams, false, hollowBlobHeaderWrapper);
 
-        SimultaneousExecutor executor = new SimultaneousExecutor(getClass(), "write-delta");
-
-        for(final HollowTypeWriteState typeState : stateEngine.getOrderedTypeStates()) {
-            executor.execute(new Runnable() {
-                public void run() {
-                    if(typeState.hasChangedSinceLastCycle())
-                        typeState.calculateDelta();
-                }
-            });
-        }
-
-        try {
-            executor.awaitSuccessfulCompletion();
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        calculate("write-delta", typeState -> {
+            if (typeState.hasChangedSinceLastCycle())
+                typeState.calculateDelta();
+        });
 
         for(HollowTypeWriteState typeState : stateEngine.getOrderedTypeStates()) {
             if(typeState.hasChangedSinceLastCycle()) {
@@ -211,22 +201,10 @@ public class HollowBlobWriter {
         HollowBlobHeaderWrapper hollowBlobHeaderWrapper = buildHeader(partStreams, changedTypes, true);
         writeHeaders(dos, partStreams, true, hollowBlobHeaderWrapper);
 
-        SimultaneousExecutor executor = new SimultaneousExecutor(getClass(), "write-reverse-delta");
-
-        for(final HollowTypeWriteState typeState : stateEngine.getOrderedTypeStates()) {
-            executor.execute(new Runnable() {
-                public void run() {
-                    if(typeState.hasChangedSinceLastCycle())
-                        typeState.calculateReverseDelta();
-                }
-            });
-        }
-
-        try {
-            executor.awaitSuccessfulCompletion();
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        calculate("write-reverse-delta", typeState -> {
+            if (typeState.hasChangedSinceLastCycle())
+                typeState.calculateReverseDelta();
+        });
 
         for(HollowTypeWriteState typeState : stateEngine.getOrderedTypeStates()) {
             if(typeState.hasChangedSinceLastCycle()) {
@@ -261,6 +239,29 @@ public class HollowBlobWriter {
         return changedTypes;
     }
     
+    private void calculate(String name, Consumer<HollowTypeWriteState> calculation) {
+        if (serializationExecutor == null) {
+            SimultaneousExecutor executor = new SimultaneousExecutor(getClass(), name);
+            for (HollowTypeWriteState type : stateEngine.getOrderedTypeStates())
+                executor.execute(() -> calculation.accept(type));
+            try {
+                executor.awaitSuccessfulCompletion();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+            return;
+        }
+
+        // Wait only for this write, including tasks accepted before a subsequent rejection.
+        List<CompletableFuture<Void>> tasks = new ArrayList<>();
+        try {
+            for (HollowTypeWriteState type : stateEngine.getOrderedTypeStates())
+                tasks.add(CompletableFuture.runAsync(() -> calculation.accept(type), serializationExecutor));
+        } finally {
+            CompletableFuture.allOf(tasks.toArray(new CompletableFuture<?>[0])).join();
+        }
+    }
+
     private void writeNumShards(DataOutputStream dos, int numShards) throws IOException {
         VarInt.writeVInt(dos, 1 + VarInt.sizeOfVInt(numShards)); /// pre 2.1.0 forwards compatibility:
                                                                  /// skip new forwards-compatibility and num shards
