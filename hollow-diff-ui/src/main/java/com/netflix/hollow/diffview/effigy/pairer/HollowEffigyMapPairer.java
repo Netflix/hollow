@@ -26,6 +26,11 @@ public class HollowEffigyMapPairer extends HollowEffigyCollectionPairer {
     }
 
     @Override
+    protected boolean isOrdered() {
+        return false;
+    }
+
+    @Override
     protected HollowEffigy getComparisonEffigy(HollowEffigy effigy) {
         return (HollowEffigy) effigy.getFields().get(0).getValue();
     }

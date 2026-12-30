@@ -43,15 +43,20 @@ public abstract class HollowEffigyFieldPairer {
         private final int fromIdx;
         private final int toIdx;
         private final boolean isDiff;
+        private final boolean isOrderingDiff;
 
         public EffigyFieldPair(Field from, Field to, int fromIdx, int toIdx) {
+            this(from, to, fromIdx, toIdx, true);
+        }
+
+        public EffigyFieldPair(Field from, Field to, int fromIdx, int toIdx, boolean isOrdered) {
             this.from = from;
             this.to = to;
             this.fromIdx = fromIdx;
             this.toIdx = toIdx;
 
             this.isDiff = calculateIsDiff();
-
+            this.isOrderingDiff = isOrdered && fromIdx != toIdx;
         }
 
         private boolean calculateIsDiff() {
@@ -85,7 +90,7 @@ public abstract class HollowEffigyFieldPairer {
             return isDiff;
         }
         public boolean isOrderingDiff() {
-            return fromIdx != toIdx;
+            return isOrderingDiff;
         }
     }
 
