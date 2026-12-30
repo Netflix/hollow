@@ -70,6 +70,7 @@ public class HollowPerformanceAPIGeneratorTest extends AbstractHollowAPIGenerato
         }
       });
       for (String suffix : new String[]{"", "Boxed"}) {
+        assertEquals(17, type.getClass().getMethod("getOldId" + suffix, long.class).invoke(type, ref));
         assertEquals(42, type.getClass().getMethod("getId" + suffix, long.class).invoke(type, ref));
         assertEquals(43L, type.getClass().getMethod("getCount" + suffix, long.class).invoke(type, ref));
         assertEquals(1.5f, type.getClass().getMethod("getScore" + suffix, long.class).invoke(type, ref));
@@ -112,6 +113,7 @@ public class HollowPerformanceAPIGeneratorTest extends AbstractHollowAPIGenerato
 
   @SuppressWarnings("unused")
   private static class MyClass {
+    int oldId;
     int id;
     long count;
     float score;
