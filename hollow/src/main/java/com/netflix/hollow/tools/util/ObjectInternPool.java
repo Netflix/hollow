@@ -5,6 +5,7 @@ import com.netflix.hollow.core.memory.ByteDataArray;
 import com.netflix.hollow.core.memory.ByteData;
 import com.netflix.hollow.core.memory.encoding.VarInt;
 import com.netflix.hollow.core.schema.HollowObjectSchema.FieldType;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Optional;
 
@@ -84,11 +85,12 @@ public class ObjectInternPool {
     public String getString(long pointer) {
         ByteData byteData = ordinalMap.getByteData().getUnderlyingArray();
         int length = VarInt.readVInt(byteData, pointer);
+        pointer += VarInt.sizeOfVInt(length);
         byte[] bytes = new byte[length];
-        for(int i=0;i<length;i++) {
-            bytes[i] = byteData.get(pointer+1+i);
+        for (int i = 0; i < length; i++) {
+            bytes[i] = byteData.get(pointer + i);
         }
-        return new String(bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     public int writeAndGetOrdinal(Object objectToIntern) {
@@ -111,8 +113,9 @@ public class ObjectInternPool {
             long longBits = (long) objectToIntern;
             VarInt.writeVLong(buf, longBits);
         } else if(objectToIntern instanceof String) {
-            VarInt.writeVInt(buf, ((String) objectToIntern).length());
-            for (byte b : ((String) objectToIntern).getBytes()) {
+            byte[] bytes = ((String) objectToIntern).getBytes(StandardCharsets.UTF_8);
+            VarInt.writeVInt(buf, bytes.length);
+            for (byte b : bytes) {
                 buf.write(b);
             }
         } else if(objectToIntern instanceof Boolean) {

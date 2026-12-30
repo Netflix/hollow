@@ -52,6 +52,26 @@ public class HollowHistoryKeyIndexTest extends AbstractStateEngineTest {
     }
 
     @Test
+    public void indexesMultibyteStringKeys() throws IOException {
+        assertStringKeyLookup("caf\u00e9");
+    }
+
+    @Test
+    public void indexesStringKeysWithMultibyteLengthPrefix() throws IOException {
+        assertStringKeyLookup(new String(new char[128]).replace('\0', 'a'));
+    }
+
+    private void assertStringKeyLookup(String key) throws IOException {
+        addRecord(1.0F, key, 1L, 1.0D);
+        roundTripSnapshot();
+        HollowHistoryKeyIndex keyIdx = new HollowHistory(readStateEngine, 1L, 1).getKeyIndex();
+        keyIdx.update(readStateEngine, false);
+
+        assertResults(keyIdx, "B", key, 0);
+        Assert.assertEquals(key, keyIdx.getKeyDisplayString("B", 0));
+    }
+
+    @Test
     public void extractsAndIndexesKeyRecords() throws IOException {
         HollowReadStateEngine readEngine = newReadStateEngine();
         StateEngineRoundTripper.roundTripSnapshot(writeStateEngine, readEngine);
