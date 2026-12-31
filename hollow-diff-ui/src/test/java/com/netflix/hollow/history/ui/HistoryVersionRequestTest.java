@@ -41,12 +41,13 @@ import static org.junit.Assert.assertTrue;
 public class HistoryVersionRequestTest {
     private HttpServer server;
     private HollowHistory history;
+    private HollowObjectMapper mapper;
     private String cookie;
 
     @Before
     public void start() throws Exception {
         HollowWriteStateEngine writer = new HollowWriteStateEngine();
-        HollowObjectMapper mapper = new HollowObjectMapper(writer);
+        mapper = new HollowObjectMapper(writer);
         mapper.add(101);
         HollowReadStateEngine engine = StateEngineRoundTripper.roundTripSnapshot(writer);
         history = new HollowHistory(engine, 101, 5);
@@ -105,6 +106,19 @@ public class HistoryVersionRequestTest {
             checkError(route + params, 404, true);
         }
         checkError("statetype" + params + "&format=json", 404, true);
+    }
+
+    @Test
+    public void groupExpansionRejectsEvictedVersionButStillServesRetainedVersion() throws Exception {
+        mapper.add(301);
+        StateEngineRoundTripper.roundTripDelta(mapper.getStateEngine(), history.getLatestState());
+        history.deltaOccurred(301);
+
+        String expand = "statetypeexpand?type=Integer&expandGroupId=.Added&version=";
+        assertTrue(get(expand + "201", 200, "text/html").contains("historicalObject?version=201&"));
+        history.removeHistoricalStates(1);
+        checkError(expand + "201", 404, true);
+        assertTrue(get(expand + "301", 200, "text/html").contains("historicalObject?version=301&"));
     }
 
     private void checkError(String path, int status, boolean json) throws Exception {

@@ -191,6 +191,7 @@
 	var total = 0;
 	
 	function handleAjax(state) {
+	  $('#historyError').empty();
 	  var added = 0;
 	  var modified = 0;
 	  var removed = 0;
@@ -323,6 +324,7 @@
 	  $.ajax({
 	    url: window.location.toString() + '&format=json',
 	    dataType: 'json',
+	    error: showHistoryError,
 	    success: handleAjax
 	  });
 	  
@@ -338,7 +340,9 @@
 	    $.ajax({
 	      url: 'statetype?version=' + version + '&type=' + typeName + '&format=json',
 	      dataType: 'json',
+	      error: showHistoryError,
 	      success: function(typeChanges) {
+	        $('#historyError').empty();
 	      	renderGroupBy(typeName, typeChanges.groups[0]);
 	      	renderAdditions(typeName, typeChanges.additions);
 	      	renderModifications(typeName, typeChanges.modifications);
