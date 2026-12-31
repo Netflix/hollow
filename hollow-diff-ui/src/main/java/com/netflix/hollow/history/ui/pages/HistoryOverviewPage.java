@@ -79,7 +79,9 @@ public class HistoryOverviewPage extends HistoryPage {
             String[] overviewDisplayHeaderValues = getOverviewDisplayHeaderValues(state, ui.getOverviewDisplayHeaders());
             String reshardingInvocationHeader = getReshardingInvocationTag(state);
 
-            rows.add(new HistoryOverviewRow(VersionTimestampConverter.getTimestamp(state.getVersion(), ui.getTimeZone()), state.getVersion(), totalBreakdown, topLevelChangesByType, overviewDisplayHeaderValues, reshardingInvocationHeader));
+            String timestamp = VersionTimestampConverter.getTimestamp(state.getVersion(), ui.getTimeZone());
+            rows.add(new HistoryOverviewRow(timestamp, state.getFromVersion(), state.getVersion(), totalBreakdown,
+                    topLevelChangesByType, overviewDisplayHeaderValues, reshardingInvocationHeader));
         }
         
         return rows;
