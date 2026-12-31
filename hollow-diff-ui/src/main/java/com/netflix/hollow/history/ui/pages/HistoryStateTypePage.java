@@ -45,9 +45,8 @@ public class HistoryStateTypePage extends HistoryPage {
 
     @Override
     protected void setUpContext(HttpServletRequest req, HollowUISession session, VelocityContext ctx) {
-        long version = Long.parseLong(req.getParameter("version"));
-        HistoryStateTypeChanges typeChange = getStateTypeChanges(req, session, ui);
-        HollowHistoricalState historicalState = ui.getHistory().getHistoricalState(version);
+        HollowHistoricalState historicalState = ui.resolveHistoricalState(req);
+        HistoryStateTypeChanges typeChange = getStateTypeChanges(req, session, ui, historicalState);
         
         List<String> groupByOptions = new ArrayList<String>(Arrays.asList(historicalState.getKeyOrdinalMapping().getTypeMapping(req.getParameter("type")).getKeyIndex().getKeyFields()));
         groupByOptions.removeAll(Arrays.asList(typeChange.getGroupedFieldNames()));
@@ -59,9 +58,8 @@ public class HistoryStateTypePage extends HistoryPage {
     }
     
     public void sendJson(HttpServletRequest request, HollowUISession session, HttpServletResponse response) {
-    	long version = Long.parseLong(request.getParameter("version"));
-    	HistoryStateTypeChanges typeChange = getStateTypeChanges(request, session, ui);
-    	HollowHistoricalState historicalState = ui.getHistory().getHistoricalState(version);
+        HollowHistoricalState historicalState = ui.resolveHistoricalState(request);
+        HistoryStateTypeChanges typeChange = getStateTypeChanges(request, session, ui, historicalState);
     	
     	List<String> groupByOptions = new ArrayList<String>(Arrays.asList(historicalState.getKeyOrdinalMapping().getTypeMapping(request.getParameter("type")).getKeyIndex().getKeyFields()));
     	groupByOptions.removeAll(Arrays.asList(typeChange.getGroupedFieldNames()));
@@ -160,8 +158,13 @@ public class HistoryStateTypePage extends HistoryPage {
     }
     
     public static HistoryStateTypeChanges getStateTypeChanges(HttpServletRequest req, HollowUISession session, HollowHistoryUI ui) {
+        return getStateTypeChanges(req, session, ui, ui.resolveHistoricalState(req));
+    }
+
+    private static HistoryStateTypeChanges getStateTypeChanges(HttpServletRequest req, HollowUISession session,
+            HollowHistoryUI ui, HollowHistoricalState historicalState) {
         HistoryStateTypeChanges typeChanges = (HistoryStateTypeChanges) session.getAttribute(STATE_TYPE_CHANGES_SESSION_ATTRIBUTE_NAME);
-        long version = Long.parseLong(req.getParameter("version"));
+        long version = historicalState.getVersion();
         String type = req.getParameter("type");
         String groupBy = req.getParameter("groupBy");
         String[] groupedFieldNames = getGroupedFieldNames(groupBy);
@@ -171,7 +174,6 @@ public class HistoryStateTypePage extends HistoryPage {
                 || !type.equals(typeChanges.getTypeName())
                 || !Arrays.equals(groupedFieldNames, typeChanges.getGroupedFieldNames())) {
             
-            HollowHistoricalState historicalState = ui.getHistory().getHistoricalState(Long.parseLong(req.getParameter("version")));
             HollowHistoryRecordNamer recordNamer = ui.getHistoryRecordNamer(type);
             typeChanges = new HistoryStateTypeChanges(historicalState, type, recordNamer, groupedFieldNames);
             session.setAttribute(STATE_TYPE_CHANGES_SESSION_ATTRIBUTE_NAME, typeChanges);

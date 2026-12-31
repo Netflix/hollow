@@ -32,15 +32,11 @@ public class HollowHistoryViewProvider implements HollowObjectViewProvider {
 
     @Override
     public HollowHistoryView getObjectView(HttpServletRequest req, HollowUISession session) {
-        long version = Long.parseLong(req.getParameter("version"));
+        HollowHistoricalState historicalState = historyUI.resolveHistoricalState(req);
+        long version = historicalState.getVersion();
         String type = req.getParameter("type");
         int keyOrdinal = Integer.parseInt(req.getParameter("keyOrdinal"));
 
-        HollowHistoryView objectView = getObjectView(session, version, type, keyOrdinal);
-        return objectView;
-    }
-
-    private HollowHistoryView getObjectView(HollowUISession session, long version, String type, int keyOrdinal) {
         HollowHistoryView objectView = (HollowHistoryView) session.getAttribute("hollow-history-view");
 
         long currentRandomizedTag = historyUI.getHistory().getLatestState().getCurrentRandomizedTag();
@@ -53,7 +49,6 @@ public class HollowHistoryViewProvider implements HollowObjectViewProvider {
             return objectView;
         }
 
-        HollowHistoricalState historicalState = historyUI.getHistory().getHistoricalState(version);
         HollowHistoricalStateTypeKeyOrdinalMapping typeMapping = historicalState.getKeyOrdinalMapping().getTypeMapping(type);
         int fromOrdinal = typeMapping.findRemovedOrdinal(keyOrdinal);
         int toOrdinal = typeMapping.findAddedOrdinal(keyOrdinal);

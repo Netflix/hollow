@@ -34,7 +34,7 @@ public class HistoryStateTypeExpandGroupPage extends HistoryPage {
         String expandGroupId = req.getParameter("expandGroupId");
         
         ctx.put("expandedNode", typeChange.findTreeNode(expandGroupId));
-        ctx.put("version", req.getParameter("version"));
+        ctx.put("version", typeChange.getStateVersion());
         ctx.put("type", req.getParameter("type"));
     }
 
