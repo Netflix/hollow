@@ -16,11 +16,14 @@
  */
 package com.netflix.hollow.api.producer;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -85,8 +88,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.junit.After;
@@ -472,6 +477,76 @@ public class HollowProducerTest {
         assertEquals("Should still have no populated ordinals", 0,
                 producer.getWriteEngine().getTypeState("TestPojo").getPopulatedBitSet().cardinality());
         assertEquals(producer.getCycleCountWithPrimaryStatus(), 1); // counted as cycle ran for producer with primary status
+    }
+
+    @Test
+    public void snapshotCleanupAfterSynchronousPublishFailure() {
+        RuntimeException failure = new RuntimeException("snapshot publish failed");
+        HollowProducer.Publisher publisher = mock(HollowProducer.Publisher.class);
+        doThrow(failure).when(publisher).publish((HollowProducer.PublishArtifact) any(Blob.class));
+        HollowProducer producer = HollowProducer.withPublisher(publisher).withBlobStagingDir(tmpFolder).build();
+
+        assertThatThrownBy(() -> producer.runCycle(state -> state.add(new TestPojoV1(1, 1))))
+                .isSameAs(failure);
+        assertThat(tmpFolder.list()).isEmpty();
+    }
+
+    @Test
+    public void snapshotCleanupWaitsForAsyncPublisherEvenWhenItFails() {
+        AtomicReference<Runnable> upload = new AtomicReference<>();
+        HollowProducer.Publisher publisher = mock(HollowProducer.Publisher.class);
+        HollowProducer producer = HollowProducer.withPublisher(publisher)
+                .withBlobStagingDir(tmpFolder)
+                .withSnapshotPublishExecutor(upload::set)
+                .build();
+        producer.runCycle(state -> state.add(new TestPojoV1(1, 1)));
+        producer.runCycle(state -> state.add(new TestPojoV1(2, 2)));
+
+        File[] staged = tmpFolder.listFiles();
+        assertThat(staged).hasSize(1);
+        assertThat(staged[0].getName()).startsWith("snapshot-");
+        assertThat(staged[0].length()).isPositive();
+        RuntimeException failure = new RuntimeException("snapshot publish failed");
+        doThrow(failure).when(publisher).publish(any(HollowProducer.PublishArtifact.class));
+        assertThatThrownBy(() -> upload.get().run()).isSameAs(failure);
+        assertThat(tmpFolder.list()).isEmpty();
+    }
+
+    @Test
+    public void snapshotCleanupFailurePreservesPublishError() throws IOException {
+        RuntimeException publishError = new RuntimeException("publish failed");
+        RuntimeException cleanupError = new RuntimeException("delete failed");
+        HollowFilesystemBlobStager stager = spy(new HollowFilesystemBlobStager(
+                tmpFolder.toPath(), HollowProducer.BlobCompressor.NO_COMPRESSION));
+        Blob snapshot = spy(stager.openSnapshot(1L));
+        doReturn(snapshot).when(stager).openSnapshot(1L);
+        doThrow(cleanupError).when(snapshot).cleanup();
+        HollowProducer.Publisher publisher = mock(HollowProducer.Publisher.class);
+        doThrow(publishError).when(publisher).publish((HollowProducer.PublishArtifact) any(Blob.class));
+        HollowProducer producer = HollowProducer.withPublisher(publisher)
+                .withVersionMinter(() -> 1L)
+                .withBlobStager(stager)
+                .build();
+
+        assertThatThrownBy(() -> producer.runCycle(state -> state.add(new TestPojoV1(1, 1))))
+                .isSameAs(publishError);
+        assertThat(publishError.getSuppressed()).containsExactly(cleanupError);
+        assertThat(tmpFolder.listFiles()).containsExactly(snapshot.getPath().toFile());
+        Files.delete(snapshot.getPath());
+    }
+
+    @Test
+    public void snapshotCleanupAfterExecutorRejection() {
+        RejectedExecutionException rejection = new RejectedExecutionException();
+        HollowProducer producer = HollowProducer.withPublisher(mock(HollowProducer.Publisher.class))
+                .withBlobStagingDir(tmpFolder)
+                .withSnapshotPublishExecutor(task -> { throw rejection; })
+                .build();
+        producer.runCycle(state -> state.add(new TestPojoV1(1, 1)));
+
+        assertThatThrownBy(() -> producer.runCycle(state -> state.add(new TestPojoV1(2, 2))))
+                .isSameAs(rejection);
+        assertThat(tmpFolder.list()).isEmpty();
     }
 
     private long testPublishV1(HollowProducer producer, final int size, final int valueMultiplier) {
