@@ -59,6 +59,14 @@ public class ArgumentParserTest {
 
     }
 
+    @Test
+    public void test_nestedClassBinaryName() {
+        String name = Commands.class.getName();
+        ArgumentParser<HollowAPIGenerator.GeneratorArguments> parser = new ArgumentParser<>(
+                HollowAPIGenerator.GeneratorArguments.class, new String[]{"--addToDataModel=" + name});
+        assertEquals(name, parser.getParsedArguments().get(0).getValue());
+    }
+
     private void assertParsedArgument(String commandLineArg, Commands key, String value) {
         ArgumentParser<Commands>.ParsedArgument parsed = new ArgumentParser<>(Commands.class, new String[] {
             commandLineArg}).getParsedArguments().get(0);
