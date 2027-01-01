@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import javax.servlet.http.HttpServletRequest;
 import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
@@ -73,13 +74,20 @@ public abstract class HistoryPage {
     protected abstract void setUpContext(HttpServletRequest req, HollowUISession session, VelocityContext ctx);
 
     protected List<HollowHeaderEntry> getHeaderEntries(HollowHistoricalState state) {
+        return buildHeaderEntries(state, new HashSet<>());
+    }
+
+    protected List<HollowHeaderEntry> getSortedHeaderEntries(HollowHistoricalState state) {
+        return buildHeaderEntries(state, new TreeSet<>());
+    }
+
+    private List<HollowHeaderEntry> buildHeaderEntries(HollowHistoricalState state, Set<String> allKeys) {
         Map<String, String> fromTags = state.getHeaderEntries();
         Map<String, String> toTags = ui.getHistory().getLatestState().getHeaderTags();
         if(state.getNextState() != null) {
             toTags = state.getNextState().getHeaderEntries();
         }
 
-        Set<String> allKeys = new HashSet<String>();
         allKeys.addAll(fromTags.keySet());
         allKeys.addAll(toTags.keySet());
 
