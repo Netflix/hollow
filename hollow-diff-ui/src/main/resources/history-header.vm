@@ -40,6 +40,27 @@ Lookup Key:
 <input type="submit">
 </form>
 
+<div id="historyError" role="alert"></div>
+<script>
+function showHistoryError(request) {
+    document.getElementById("historyError").textContent = request.status === 404
+        ? "This version is no longer available. Choose another version from the history overview."
+        : "Could not load this version. Please return to the history overview.";
+}
+
+function httpGet(theUrl) {
+    var request = new XMLHttpRequest();
+    request.open("GET", theUrl, false);
+    request.send(null);
+    if (request.status !== 200) {
+        showHistoryError(request);
+        return null;
+    }
+    document.getElementById("historyError").textContent = "";
+    return request.responseText;
+}
+</script>
+
 #if($headerEntries)
     <script>
     var isCollapsed = true;
@@ -59,6 +80,7 @@ Lookup Key:
     function toggleAllCollapse() {
         var diffTable = document.getElementById("difftable");
         var button = document.getElementById("toggleButton");
+        document.getElementById("historyError").textContent = "";
         for (let i = 0; i < diffTable.rows.length; i++) {
             var parentRow = document.getElementById("r" + i);
             if (parentRow && typeof parentRow.onclick === "function") {
@@ -67,6 +89,7 @@ Lookup Key:
                 } else if (parentRow.onclick.toString().includes("collapseRow") && !isCollapsed) {
                     parentRow.onclick(i);
                 }
+                if (document.getElementById("historyError").textContent) return;
             }
         }
         isCollapsed = !isCollapsed;

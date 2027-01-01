@@ -46,7 +46,7 @@ public class HistoryStatePage extends HistoryPage {
 
     @Override
     protected void setUpContext(HttpServletRequest req, HollowUISession session, VelocityContext ctx) {
-        HollowHistoricalState historicalState = ui.getHistory().getHistoricalState(Long.parseLong(req.getParameter("version")));
+        HollowHistoricalState historicalState = ui.resolveHistoricalState(req);
         
         long nextStateVersion = getNextStateVersion(historicalState);
         long prevStateVersion = getPreviousStateVersion(historicalState);
@@ -69,7 +69,7 @@ public class HistoryStatePage extends HistoryPage {
     }
     
     public void sendJson(HttpServletRequest req, HttpServletResponse resp) {
-    	HollowHistoricalState historicalState = ui.getHistory().getHistoricalState(Long.parseLong(req.getParameter("version")));
+        HollowHistoricalState historicalState = ui.resolveHistoricalState(req);
     	
     	List<HistoryStateTypeChangeSummary> typeChanges = new ArrayList<HistoryStateTypeChangeSummary>();
     	

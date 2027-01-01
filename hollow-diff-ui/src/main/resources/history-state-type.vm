@@ -17,16 +17,8 @@
 <script>
 
 function expandGroup(expandGroupId) {
-	document.getElementById(expandGroupId).innerHTML = httpGet("$basePath/statetypeexpand?version=$typeChange.getStateVersion()&type=$typeChange.getTypeName()&groupBy=$groupBy&expandGroupId=" + expandGroupId);
-}
-
-function httpGet(theUrl) {
-    var xmlHttp = null;
-
-    xmlHttp = new XMLHttpRequest();
-    xmlHttp.open( "GET", theUrl, false );
-    xmlHttp.send( null );
-    return xmlHttp.responseText;
+    var html = httpGet("$basePath/statetypeexpand?version=$typeChange.getStateVersion()&type=$typeChange.getTypeName()&groupBy=$groupBy&expandGroupId=" + expandGroupId);
+    if (html !== null) document.getElementById(expandGroupId).innerHTML = html;
 }
 
 </script>

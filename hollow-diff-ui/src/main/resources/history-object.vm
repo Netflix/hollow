@@ -26,6 +26,7 @@ function uncollapseRow(uncollapseRowId) {
     
     var rowData = httpGet("$basePath/diffrowdata?version=$version&type=$typeName&keyOrdinal=$keyOrdinal&row=" + i);
     
+    if (rowData === null) return;
     var dataFields = rowData.split("|");
     
     for(i=0;i<dataFields.length;i+=8) {
@@ -90,7 +91,7 @@ function collapseRow(i) {
     var collapseBranch = "r" + i;
     var parentRow = document.getElementById("r" + i);
     var collapseResponse = httpGet("$basePath/collapsediffrow?version=$version&type=$typeName&keyOrdinal=$keyOrdinal&row=" + i);
-    var responseFields = collapseResponse.split("|");
+    if (collapseResponse === null) return;
     
     var deleteRowIndex = parentRow.rowIndex + 1;
     var currentRow = table.rows[deleteRowIndex];
@@ -106,15 +107,6 @@ function collapseRow(i) {
     parentRow.onclick=function() { uncollapseRow(i, false) };
     parentRow.cells[0].innerHTML="<img src=\"$basePath/resource/expand.png\"/>"
     parentRow.cells[3].innerHTML="<img src=\"$basePath/resource/expand.png\"/>"
-}
-
-function httpGet(theUrl) {
-    var xmlHttp = null;
-
-    xmlHttp = new XMLHttpRequest();
-    xmlHttp.open( "GET", theUrl, false );
-    xmlHttp.send( null );
-    return xmlHttp.responseText;
 }
 
 </script>

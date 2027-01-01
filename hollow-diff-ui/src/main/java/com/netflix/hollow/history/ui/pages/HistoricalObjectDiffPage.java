@@ -38,11 +38,11 @@ public class HistoricalObjectDiffPage extends HistoryPage {
 
     @Override
     protected void setUpContext(HttpServletRequest req, HollowUISession session, VelocityContext ctx) {
-        long version = Long.parseLong(req.getParameter("version"));
+        HollowHistoricalState state = ui.resolveHistoricalState(req);
         String type = req.getParameter("type");
         int keyOrdinal = Integer.parseInt(req.getParameter("keyOrdinal"));
 
-        ctx.put("version", version);
+        ctx.put("version", state.getVersion());
         ctx.put("typeName", type);
         ctx.put("keyOrdinal", keyOrdinal);
 
@@ -54,7 +54,7 @@ public class HistoricalObjectDiffPage extends HistoryPage {
 
         ctx.put("initialHtml", htmlKickstarter.initialHtmlRows(objectView));
         ctx.put("changeVersions", getChangeVersions(type, keyOrdinal, history));
-        ctx.put("headerEntries", getHeaderEntries(history.getHistoricalState(version)));
+        ctx.put("headerEntries", getHeaderEntries(state));
     }
 
     private List<HistoricalObjectChangeVersion> getChangeVersions(String type, int keyOrdinal, HollowHistory history) {
