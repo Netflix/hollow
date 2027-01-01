@@ -238,18 +238,18 @@ public class HollowPOJOClassGenerator implements HollowJavaFileGenerator {
                 case FLOAT:
                 case INT:
                 case LONG:
-                    classBodyBuilder.append("        if (o.").append(getFieldName(i)).append(" != ").append(getFieldName(i)).append(") return false;\n");
+                    classBodyBuilder.append("        if (o.").append(getFieldName(i)).append(" != this.").append(getFieldName(i)).append(") return false;\n");
                     break;
                 case BYTES:
                 case STRING:
                     importClasses.add(Objects.class);
-                    classBodyBuilder.append("        if (!Objects.equals(o.").append(getFieldName(i)).append(", ")
+                    classBodyBuilder.append("        if (!Objects.equals(o.").append(getFieldName(i)).append(", this.")
                             .append(getFieldName(i)).append(")) return false;\n");
                     break;
                 case REFERENCE:
                     classBodyBuilder.append("        if (o.").append(getFieldName(i)).append(" == null) {\n");
-                    classBodyBuilder.append("            if (").append(getFieldName(i)).append(" != null) return false;\n");
-                    classBodyBuilder.append("        } else if (!o.").append(getFieldName(i)).append(".equals(").append(getFieldName(i)).append(")) return false;\n");
+                    classBodyBuilder.append("            if (this.").append(getFieldName(i)).append(" != null) return false;\n");
+                    classBodyBuilder.append("        } else if (!o.").append(getFieldName(i)).append(".equals(this.").append(getFieldName(i)).append(")) return false;\n");
                     break;
             }
         }
@@ -262,7 +262,7 @@ public class HollowPOJOClassGenerator implements HollowJavaFileGenerator {
         classBodyBuilder.append("        int hashCode = 1;\n");
         boolean tempExists = false;
         for (int i = 0; i < schema.numFields(); i++) {
-            String fieldName = getFieldName(i);
+            String fieldName = "this." + getFieldName(i);
             switch (schema.getFieldType(i)) {
                 case BOOLEAN:
                     classBodyBuilder.append("        hashCode = hashCode * 31 + (" + fieldName + "? 1231 : 1237);\n");
@@ -304,7 +304,7 @@ public class HollowPOJOClassGenerator implements HollowJavaFileGenerator {
             classBodyBuilder.append("        builder.append(\"");
             if (i > 0)
                 classBodyBuilder.append(",");
-            classBodyBuilder.append(getFieldName(i)).append("=\").append(").append(getFieldName(i)).append(");\n");
+            classBodyBuilder.append(getFieldName(i)).append("=\").append(this.").append(getFieldName(i)).append(");\n");
         }
         classBodyBuilder.append("        builder.append(\"}\");\n");
         classBodyBuilder.append("        return builder.toString();\n");
