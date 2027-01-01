@@ -112,14 +112,13 @@ class HollowObjectTypePerfAPIClassGenerator {
             case INT:
                 builder.append("    public int get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(long ref) {\n");
                 builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return Integer.MIN_VALUE;\n");
+                builder.append("            return typeAccess.getDataAccess().getMissingDataHandler().handleInt(\"")
+                        .append(schema.getName()).append("\", ordinal(ref), fieldNames[").append(fieldIdx).append("]);\n");
                 builder.append("        return typeAccess.readInt(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
                 builder.append("    }\n\n");
 
                 builder.append("    public Integer get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "Boxed(long ref) {\n");
-                builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return null;\n");
-                builder.append("        int val = typeAccess.readInt(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
+                builder.append("        int val = get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(ref);\n");
                 builder.append("        if(val == Integer.MIN_VALUE)\n");
                 builder.append("            return null;\n");
                 builder.append("        return val;\n");
@@ -128,14 +127,13 @@ class HollowObjectTypePerfAPIClassGenerator {
             case LONG:
                 builder.append("    public long get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(long ref) {\n");
                 builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return Long.MIN_VALUE;\n");
+                builder.append("            return typeAccess.getDataAccess().getMissingDataHandler().handleLong(\"")
+                        .append(schema.getName()).append("\", ordinal(ref), fieldNames[").append(fieldIdx).append("]);\n");
                 builder.append("        return typeAccess.readLong(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
                 builder.append("    }\n\n");
 
                 builder.append("    public Long get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "Boxed(long ref) {\n");
-                builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return null;\n");
-                builder.append("        long val = typeAccess.readLong(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
+                builder.append("        long val = get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(ref);\n");
                 builder.append("        if(val == Long.MIN_VALUE)\n");
                 builder.append("            return null;\n");
                 builder.append("        return val;\n");
@@ -144,14 +142,13 @@ class HollowObjectTypePerfAPIClassGenerator {
             case FLOAT:
                 builder.append("    public float get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(long ref) {\n");
                 builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return Float.NaN;\n");
+                builder.append("            return typeAccess.getDataAccess().getMissingDataHandler().handleFloat(\"")
+                        .append(schema.getName()).append("\", ordinal(ref), fieldNames[").append(fieldIdx).append("]);\n");
                 builder.append("        return typeAccess.readFloat(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
                 builder.append("    }\n\n");
 
                 builder.append("    public Float get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "Boxed(long ref) {\n");
-                builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return null;\n");
-                builder.append("        float val = typeAccess.readFloat(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
+                builder.append("        float val = get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(ref);\n");
                 builder.append("        if(Float.isNaN(val))\n");
                 builder.append("            return null;\n");
                 builder.append("        return val;\n");
@@ -160,14 +157,13 @@ class HollowObjectTypePerfAPIClassGenerator {
             case DOUBLE:
                 builder.append("    public double get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(long ref) {\n");
                 builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return Double.NaN;\n");
+                builder.append("            return typeAccess.getDataAccess().getMissingDataHandler().handleDouble(\"")
+                        .append(schema.getName()).append("\", ordinal(ref), fieldNames[").append(fieldIdx).append("]);\n");
                 builder.append("        return typeAccess.readDouble(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
                 builder.append("    }\n\n");
 
                 builder.append("    public Double get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "Boxed(long ref) {\n");
-                builder.append("        if(fieldIdx[" + fieldIdx + "] == -1)\n");
-                builder.append("            return null;\n");
-                builder.append("        double val = typeAccess.readDouble(ordinal(ref), fieldIdx[" + fieldIdx + "]);\n");
+                builder.append("        double val = get" + HollowCodeGenerationUtils.upperFirstChar(fieldName) + "(ref);\n");
                 builder.append("        if(Double.isNaN(val))\n");
                 builder.append("            return null;\n");
                 builder.append("        return val;\n");
