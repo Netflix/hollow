@@ -252,7 +252,10 @@ public class HollowUpdatePlanner {
                         plan.add(transition);
                         return transition.getToVersion();
                     }
-                    lookback ++;
+                    if (lookback == maxLookback) {
+                        break;
+                    }
+                    lookback++;
                     desiredVersion = transition.getToVersion() - 1; // try the next highest snapshot version less than the previous one
                     transition = transitionCreator.retrieveSnapshotBlob(desiredVersion);
                     if (transition == null) {
