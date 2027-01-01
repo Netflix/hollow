@@ -16,6 +16,8 @@
  */
 package com.netflix.hollow.tools.history;
 
+import static com.netflix.hollow.core.HollowConstants.VERSION_NONE;
+
 import com.netflix.hollow.core.read.dataaccess.HollowDataAccess;
 import com.netflix.hollow.tools.history.keyindex.HollowHistoricalStateKeyOrdinalMapping;
 import com.netflix.hollow.tools.history.keyindex.HollowHistoryKeyIndex;
@@ -28,6 +30,7 @@ import java.util.Map;
  */
 public class HollowHistoricalState {
 
+    private final long fromVersion;
     private final long version;
     private final HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping;
     private final HollowHistoricalStateDataAccess dataAccess;
@@ -35,10 +38,19 @@ public class HollowHistoricalState {
     private HollowHistoricalState nextState;
 
     public HollowHistoricalState(long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
+        this(VERSION_NONE, version, keyOrdinalMapping, dataAccess, headerEntries);
+    }
+
+    HollowHistoricalState(long fromVersion, long version, HollowHistoricalStateKeyOrdinalMapping keyOrdinalMapping, HollowHistoricalStateDataAccess dataAccess, Map<String, String> headerEntries) {
+        this.fromVersion = fromVersion;
         this.version = version;
         this.dataAccess = dataAccess;
         this.keyOrdinalMapping = keyOrdinalMapping;
         this.headerEntries = headerEntries;
+    }
+
+    public long getFromVersion() {
+        return fromVersion;
     }
 
     /**

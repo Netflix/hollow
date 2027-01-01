@@ -17,6 +17,7 @@
 package com.netflix.hollow.history.ui.pages;
 
 import com.google.gson.Gson;
+import com.netflix.hollow.core.HollowConstants;
 import com.netflix.hollow.diff.ui.model.HollowHeaderEntry;
 import com.netflix.hollow.history.ui.HollowHistoryUI;
 import com.netflix.hollow.history.ui.model.HistoryStateTypeChangeSummary;
@@ -60,6 +61,8 @@ public class HistoryStatePage extends HistoryPage {
 
         ctx.put("typeChanges", typeChanges);
         ctx.put("headerEntries", getHeaderEntries(historicalState));
+        ctx.put("hasFromStateVersion", historicalState.getFromVersion() != HollowConstants.VERSION_NONE);
+        ctx.put("fromStateVersion", historicalState.getFromVersion());
         ctx.put("currentStateVersion", historicalState.getVersion());
         ctx.put("nextStateVersion", nextStateVersion);
         ctx.put("prevStateVersion", prevStateVersion);

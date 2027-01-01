@@ -400,6 +400,8 @@ An `OBJECT` record is a fixed set of strongly typed fields.  Each field is repre
 
 ![Object Layout](img/memlayout-object.png)
 
+The diagram shows raw, pre-zig-zag values.
+
 The number of bits used to represent a field which is one of the types (`INT`, `LONG`, `REFERENCE`) is exactly equal to the number of bits required to represent the maximum value contained in the field across all records.  The values for `INT` and `LONG` fields are represented using zig-zag encoding, so that smaller absolute values require fewer bits.  The values for `REFERENCE` fields are encoded as the referenced record’s ordinal, which along with the referenced type (from the schema) is sufficient to identify and locate the referenced record.
 
 32 bits are used to represent a `FLOAT`, and 64 bits are used to represent a `DOUBLE`.
