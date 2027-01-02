@@ -163,6 +163,23 @@ public class ObjectInternPoolTest {
     }
 
     @Test
+    public void testMultibyteString() {
+        assertStringRoundTrip("caf\u00e9");
+    }
+
+    @Test
+    public void testStringWithMultibyteLengthPrefix() {
+        assertStringRoundTrip(new String(new char[128]).replace('\0', 'a'));
+    }
+
+    private void assertStringRoundTrip(String value) {
+        int ordinal = internPool.writeAndGetOrdinal(value);
+        internPool.prepareForRead();
+
+        assertEquals(value, internPool.getObject(ordinal, FieldType.STRING));
+    }
+
+    @Test
     public void testBool() {
         Boolean boolObj1 = true;
         Boolean boolObj2 = true;
